@@ -57,11 +57,11 @@ function buildFrom(j, pool) {
     if (p && !a && !sinUbicar.includes(nomF(p))) sinUbicar.push(nomF(p));
     return a;
   };
-  const goals = (U.Goals || []).map(g => ({ nom: byId[String(g.IdPlayer)] ? nomApp(g.IdPlayer) : '__EC__', min: mn(g.Minute), ast: g.IdAssistPlayer ? nomApp(g.IdAssistPlayer) : null })).filter(g => g.nom);
+  const goals = (U.Goals || []).filter(g => g && g.Period !== 11).map(g => ({ nom: byId[String(g.IdPlayer)] ? nomApp(g.IdPlayer) : '__EC__', min: mn(g.Minute), ast: g.IdAssistPlayer ? nomApp(g.IdAssistPlayer) : null })).filter(g => g.nom);
   const cards = (U.Bookings || []).map(b => ({ nom: nomApp(b.IdPlayer), min: mn(b.Minute) || '', col: b.Card === 1 ? 'a' : b.Card === 3 ? 'da' : 'r' })).filter(c => c.nom);
   const subs = (U.Substitutions || []).map(x => ({ nom: nomApp(x.IdPlayerOn), por: nomApp(x.IdPlayerOff), min: mn(x.Minute) })).filter(x => x.nom);
   const fin = !!j.Winner || j.MatchStatus === 0;
-  const penRival = R && Array.isArray(R.Goals) ? R.Goals.filter(g => g && g.Type === 1).length : null;
+  const penRival = R && Array.isArray(R.Goals) ? R.Goals.filter(g => g && g.Type === 1 && g.Period !== 11).length : null;
   return { goals, cards, subs, fin, gl: sc(U), gr: sc(R), penRival, sinUbicar, uH };
 }
 
