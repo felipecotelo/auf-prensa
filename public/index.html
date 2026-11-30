@@ -6475,6 +6475,8 @@ function _lesionRestante(mes,tiempo){
     return l===h?`${l} ${l===1?'mes':'meses'}`:`${l}-${h} meses`;
   }catch(_){ return String(tiempo||''); }
 }
+// Lesión vigente (no cumplió el tiempo estimado): la usan la pestaña «SE LESIONÓ» de la convocatoria y el plantel de la Pizarra.
+function _lesionVigente(nom){ try{ const L=(typeof getLesiones==='function'?getLesiones():{})[nom]; if(!L) return false; return _lesionRestante(L.mesLesion,L.meses)!=='recuperación cumplida'; }catch(_){ return false; } }
 window._lesionPreview=function(id){
   const st=window._lesionState[id]||{}; const el=document.getElementById(id+'-prev'); if(!el) return;
   const tiempo=(document.getElementById(id+'-tiempo-otra')?.value||'').trim()||st.tiempo||'';
@@ -43084,7 +43086,7 @@ function _matchTorneoPool(m){
 function _compPrepPool(comp){
   if(!comp) return null;
   // Los «No cedido por su club» no entran al plantel de la Pizarra (Felipe, 30/11/2026: no van a estar vs. Plaza Colonia).
-  const _ok=l=>Array.isArray(l)?l.filter(j=>!(j&&j.noCedido)):l;
+  const _ok=l=>Array.isArray(l)?l.filter(j=>!(j&&(j.noCedido||_lesionVigente(j.nom)))):l; // ni no cedidos ni lesionados (Felipe, 30/11/2026)
   if(comp.convocatoriasPrep?.[0]?.jugadores?.length) return _ok(comp.convocatoriasPrep[0].jugadores);
   if(comp.preparacion?.length) return _ok(comp.preparacion);
   return _ok(comp.convocados);
@@ -46000,6 +46002,7 @@ function _juvCompCardHtml(p, dimmed, isConv, cc){
       return `<div style="position:relative${(dimmed||p.baja)?';opacity:'+(p.baja?'.82;outline:2px solid rgba(251,146,60,.6);outline-offset:2px;border-radius:16px':'.5'):''}${p.alta?';outline:2px solid #22C55E;outline-offset:2px;border-radius:16px':''}${p.fuera?';outline:2px solid #F472B6;outline-offset:2px;border-radius:16px':''}${p.invitado?';outline:2px solid #A3E635;outline-offset:2px;border-radius:16px':''}${p.conSub17?';outline:2px solid '+_catCol('sub17')+';outline-offset:2px;border-radius:16px':''}${p.sumoTarde?';outline:2px solid #2DD4BF;outline-offset:2px;border-radius:16px':''}">
         ${p.conSub17?`<div class="fx-llam" title="Está citado, pero esta semana sigue trabajando con la Sub-17" style="position:absolute;top:-11px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:4;font-size:.62em;font-weight:900;letter-spacing:.06em;color:#0B1228;background:${_catCol('sub17')};border-radius:6px;padding:2px 8px;line-height:1.3;box-shadow:0 0 0 3px #0B1228">TRABAJARÁN CON LA SUB-17</div>`:''}
         ${p.invitado?`<div class="fx-llam" title="No está en la citación oficial: viene invitado a entrenar" style="position:absolute;top:-11px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:4;font-size:.62em;font-weight:900;letter-spacing:.06em;color:#0B1228;background:#A3E635;border-radius:6px;padding:2px 8px;line-height:1.3;box-shadow:0 0 0 3px #0B1228">INVITADO A ENTRENAR</div>`:''}
+        ${_lesionVigente(p.nom)&&!p.noCedido?`<div class="fx-llam" title="Estaba convocado y se lesionó" style="position:absolute;top:-11px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:4;font-size:.62em;font-weight:900;letter-spacing:.06em;color:#fff;background:#EF4444;border-radius:6px;padding:2px 8px;line-height:1.3;box-shadow:0 0 0 3px #0B1228">SE LESIONÓ</div>`:''}
         ${p.sumoTarde?`<div class="fx-llam" title="Su club no lo cedía al principio de la semana; se sumó después" style="position:absolute;top:-11px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:4;font-size:.62em;font-weight:900;letter-spacing:.06em;color:#0B1228;background:#2DD4BF;border-radius:6px;padding:2px 8px;line-height:1.3;box-shadow:0 0 0 3px #0B1228">SE SUMÓ MÁS TARDE</div>`:''}
         ${p.noCedido?`<div class="fx-llam" title="${String(p.nota||'Está citado, pero su club no lo cede').replace(/"/g,'&quot;')}" style="position:absolute;top:-11px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:4;font-size:.62em;font-weight:900;letter-spacing:.06em;color:#0B1228;background:#FB923C;border-radius:6px;padding:2px 8px;line-height:1.3;box-shadow:0 0 0 3px #0B1228">NO LO CEDE SU CLUB</div>`:''}
         ${p.fuera?`<div class="fx-llam" title="Sigue entrenando, pero no está en la lista del torneo" style="position:absolute;top:-11px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:4;font-size:.62em;font-weight:900;letter-spacing:.06em;color:#0B1228;background:#F472B6;border-radius:6px;padding:2px 8px;line-height:1.3;box-shadow:0 0 0 3px #0B1228">FUERA DE LA LISTA</div>`:''}
