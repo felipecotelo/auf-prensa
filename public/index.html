@@ -44955,6 +44955,13 @@ function _regaloTip(el, on, tap){
   if(tap){ clearTimeout(window._regaloTipT); window._regaloTipT=setTimeout(()=>_regaloTip(el,0),2600); }
 }
 window._regaloTip=_regaloTip; // los onmouseenter/onclick inline buscan la función en window
+// Doble nacionalidad de juveniles: UNA sola base. Cualquier ficha (de cualquier lista o ciclo) muestra la bandera al lado del nombre.
+window.JUV_PAIS_SEC={
+  'Matteo Correia':['🇲🇽','México'],
+  'Nicolás Rodríguez Gómez':['🇪🇸','España'],
+  'Mathías de las Carreras':['🇦🇷','Argentina'],
+  'Matias Mancuso':['🇮🇹','Italia'],
+};
 function _juvRegaloChip(nom, fn, chico){ // chico: en Convocados va un talle más chico que en las fichas
   const r=_juvRegaloInfo(nom,fn); if(!r) return '';
   const t=r.txt.replace(/"/g,'&quot;');
@@ -44987,7 +44994,8 @@ function _juvFichaCard(p, hist, off, extraIcon){
   const isJuvLesionado = !!isJuvLesion || !!(stor.get('auf4_juv_lesionado',{})[p.nom]);
   const isJuvCapitan = !!(stor.get('auf4_capitan',{})[p.nom]);
   const isJuvLeyenda = (typeof LEYENDAS_SET!=='undefined'&&LEYENDAS_SET.has(p.nom))||!!(stor.get('auf4_leyendas',{})[p.nom]);
-  const paisSec = p.paisSec||_jugEntry?.paisSec;
+  const _ps2=(window.JUV_PAIS_SEC||{})[p.nom]||null; // base única de doble nacionalidad: vale en todas las listas y ciclos (Felipe, 30/11/2026)
+  const paisSec = p.paisSec||_jugEntry?.paisSec||(_ps2&&_ps2[0]);
   const tag=(txt,title,cls)=>`<span class="jf-tag ${cls||''}" title="${title}">${txt}</span>`;
   const badges = [
     isChamp?tag('Campeón','Campeón Mundial Sub-20 · Argentina 2023','gold'):'',
@@ -45024,7 +45032,7 @@ function _juvFichaCard(p, hist, off, extraIcon){
         <input type="file" accept="image/*" id="juv-photo-input-${nomEnc}" style="display:none" onchange="_juvPhotoSelected('${nomEnc}',this)">
       </div>
       <div class="jf-id">
-        <div class="jf-nm" style="font-size:${Math.max(11,Math.min(15.5,Math.round(2150/Math.max(p.nom.length,1))/10))}px">${(window.JUV_NOMBRE_MOSTRAR&&JUV_NOMBRE_MOSTRAR[p.nom])||p.nom}${paisSec?` <span title="También nacionalidad ${p.paisSecLabel||_jugEntry?.paisSecLabel||''}">${paisSec}</span>`:''}</div>
+        <div class="jf-nm" style="font-size:${Math.max(10.5,Math.min(15.5,Math.round(2150/Math.max(p.nom.length+(paisSec?3:0),1))/10))}px">${(window.JUV_NOMBRE_MOSTRAR&&JUV_NOMBRE_MOSTRAR[p.nom])||p.nom}${paisSec?`<span title="También nacionalidad ${p.paisSecLabel||_jugEntry?.paisSecLabel||(_ps2&&_ps2[1])||''}" style="margin-left:6px;font-size:.82em;opacity:.85">${paisSec}</span>`:''}</div>
         <div class="jf-club${(isJuvRetirado||isJuvFallecido)?' ro':''}" onclick="${(isJuvRetirado||isJuvFallecido)?'':'_editJuvClub(\''+nomSafe+'\',this)'}" title="${isJuvRetirado?'Retirado':isJuvFallecido?'Fallecido':'Tocar para editar club'}">
           ${(isJuvFallecido||isJuvRetirado)?'':`<img src="https://flagcdn.com/w20/${juvPais}.png" onerror="this.style.display='none'">`}
           <span>${isJuvFallecido?'Fallecido':isJuvRetirado?'Retirado':_clubCorto(clubShow||'Sin club')}${(clubEdited&&!isJuvRetirado&&!isJuvFallecido)?' ✎':''}</span>
