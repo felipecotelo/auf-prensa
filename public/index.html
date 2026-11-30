@@ -8263,7 +8263,8 @@ function renderInicioHoySeleccion(dayOffset){
       const MESES={ene:1,feb:2,mar:3,abr:4,may:5,jun:6,jul:7,ago:8,sep:9,oct:10,nov:11,dic:12};
       DT_CATALOG.forEach(dt=>{
         const m=/(\d{1,2})\s+(\w{3})\s+(\d{4})/.exec(dt.born||'');
-        if(m && MESES[m[2].toLowerCase()]===mesHoy && parseInt(m[1])===diaHoy){
+        if(m && MESES[m[2].toLowerCase()]===mesHoy && parseInt(m[1])===diaHoy && !cumpleNames.has(_nomKey(dt.full))){ // Forlán/Alonso: ya salen como jugador, no duplicar
+          cumpleNames.add(_nomKey(dt.full));
           cumples.push({nom:dt.full, edad:hoy.getFullYear()-parseInt(m[3]), tipo:'Director técnico', fallecido:false, leyenda:false, onclick:`showSection('mayor');showTab('tecnicos');selectDT('${dt.id}')`});
         }
       });
@@ -8306,6 +8307,30 @@ function renderInicioHoySeleccion(dayOffset){
         }
       });
     }
+    // Felipe (29/11/2026): «que la app me avise de toooodos los cumpleaños que hayamos cargado ficha, sea quien sea».
+    // Red final: toda persona con fecha de nacimiento en la app (_fnacTodas: Mayor, Juveniles —listas, torneos, historial—, Local)
+    // y todo ex DT de la Mayor (DT_MAYOR_HIST) que las pasadas de arriba no hayan agregado. El saludo lo decide _saludoAplica.
+    try{
+      const _sinApodo=n=>_nomKey(String(n).replace(/\s*['"«“][^'"»”]+['"»”]\s*/g,' '));
+      const ya=new Set([...cumpleNames].map(_sinApodo)); cumples.forEach(c=>ya.add(_sinApodo(c.nom)));
+      const juvSet=new Set(); try{ Object.values(JUVENILES||{}).forEach(cd=>Object.values(cd.anos||{}).forEach(ad=>{ (ad.convocatorias||[]).forEach(c=>(c.jugadores||[]).forEach(j=>j&&j.nom&&juvSet.add(_nomKey(j.nom)))); (ad.lista||[]).forEach(j=>j&&j.nom&&juvSet.add(_nomKey(j.nom))); })); }catch(_){}
+      const add=(nom,fn,tipo,onclick)=>{
+        const _y=hoy.getFullYear(), _bis=(_y%4===0&&_y%100!==0)||_y%400===0, _md=String(fn).slice(5,10);
+        if(!nom||!fn||String(fn).length<10||!(_md===mmdd||(_md==='02-29'&&!_bis&&mmdd==='02-28'))) return; // nacidos el 29/2: en años no bisiestos, el 28/2
+        const k=_sinApodo(nom); if(ya.has(k)) return; ya.add(k); cumpleNames.add(_nomKey(nom));
+        const edad=hoy.getFullYear()-parseInt(String(fn).slice(0,4));
+        cumples.push({nom, edad, tipo, fallecido:!!fallecidoMayorLS[nom]||edad>100, leyenda:legends.has(nom), onclick});
+      };
+      if(typeof _fnacTodas==='function') _fnacTodas().forEach((fn,nom)=>{
+        const enJuv=juvSet.has(_nomKey(nom));
+        add(nom,fn,enJuv?'Selección Juveniles':'Ficha en la app',enJuv?`window._gnavGo?window._gnavGo('juveniles','${_encJs(nom)}'):showSection('juveniles')`:`window._gnavGo?window._gnavGo('mayor','${_encJs(nom)}'):showSection('mayor')`);
+      });
+      if(typeof DT_MAYOR_HIST!=='undefined'){
+        const MS={ene:'01',feb:'02',mar:'03',abr:'04',may:'05',jun:'06',jul:'07',ago:'08',sep:'09',oct:'10',nov:'11',dic:'12'};
+        DT_MAYOR_HIST.forEach(d=>{ const b=String(d.born||d.nac||''); let fn=/^\d{4}-\d{2}-\d{2}/.test(b)?b:''; const m=/(\d{1,2})\s+(\w{3})\w*\s+(\d{4})/.exec(b); if(!fn&&m&&MS[m[2].toLowerCase()]) fn=`${m[3]}-${MS[m[2].toLowerCase()]}-${String(m[1]).padStart(2,'0')}`;
+          add(d.name,fn,'Ex director técnico de la Mayor',`showSection('mayor');showTab('tecnicos')`); });
+      }
+    }catch(_e){ console.error('cumples: red final',_e); }
     // ── Cumpleaños de Estructura (aparte, para no mezclar con jugadores/DTs) ──
     const cumplesEstructura=[];
     if(typeof ESTRUCTURA_PERSONAS!=='undefined'){
