@@ -8165,7 +8165,8 @@ const _SALUDO_COLOR={pendiente:'#B45309',saludado:'#16A34A',no_aplica:'#64748B'}
 const _SALUDO_BG={pendiente:'#FEF3C7',saludado:'#DCFCE7',no_aplica:'#F1F5F9'};
 window._hoySaludoCycle=function(lkey){
   const links=stor.get('auf4_hoylinks',{});
-  const cur=(links[lkey]||{}).saludo||'pendiente';
+  let _auto=false; try{ _auto=!!document.querySelector('[data-cumple="'+CSS.escape(lkey)+'"][data-noaplica]'); }catch(_){}
+  const cur=(links[lkey]||{}).saludo||(_auto?'no_aplica':'pendiente'); // si la regla lo dejó en «No aplica», el clic lo pasa a pendiente
   const next=_SALUDO_ESTADOS[(_SALUDO_ESTADOS.indexOf(cur)+1)%_SALUDO_ESTADOS.length];
   links[lkey]={...(links[lkey]||{}), saludo:next};
   stor.set('auf4_hoylinks',links);
@@ -8206,6 +8207,17 @@ function _nomKey(n){ return String(n||'').normalize('NFD').replace(/[\u0300-\u03
 // Inicio en oscuro (estética Soy Juvenil / web de Suárez): las funciones de Inicio usan la paleta oscura que ya existía para el celular.
 // `_inicioOscuro=false` vuelve al look claro sin tocar nada más.
 function _inicioDark(){ return window.innerWidth<=600 || window._inicioOscuro!==false; }
+// Regla del saludo de cumpleaños (Felipe, 29/11/2026): se saluda en redes solo a una Leyenda o a quien estuvo CONVOCADO
+// en al menos una de las 2 últimas listas de la Mayor (las Fechas FIFA con lista final cargada, de la más nueva a la más vieja).
+// Si no cumple, sale «No aplica saludo» solo; lo marcado a mano en la caja siempre manda.
+function _saludoConvRecientes(){
+  const c=window._saludoConvCache; if(c&&Date.now()-c.t<60000) return c.v;
+  const evs=[typeof FIFAMAR27!=='undefined'?FIFAMAR27:null, typeof FIFANOV26!=='undefined'?FIFANOV26:null, typeof FIFASEP26!=='undefined'?FIFASEP26:null]
+    .filter(e=>e&&Array.isArray(e.finales)&&e.finales.length).slice(0,2);
+  const v=new Set(); evs.forEach(e=>e.finales.forEach(n=>v.add(_nomKey(typeof n==='string'?n:(n&&n.nom)))));
+  window._saludoConvCache={t:Date.now(),v}; return v;
+}
+function _saludoAplica(c){ return !!c.leyenda || /técnico/i.test(c.tipo||'') || _saludoConvRecientes().has(_nomKey(c.nom)); }
 function renderInicioHoySeleccion(dayOffset){
   dayOffset=dayOffset||0;
   try{
@@ -8345,12 +8357,12 @@ function renderInicioHoySeleccion(dayOffset){
         ?`<img src="${foto}" style="width:38px;height:38px;border-radius:50%;object-fit:cover;flex-shrink:0" onerror="this.outerHTML='<i class=\\'ti ti-cake\\' style=\\'font-size:20px;flex-shrink:0;color:#64748B\\'></i>'">`
         :`<div style="width:38px;height:38px;border-radius:50%;background:${isMob?'rgba(255,255,255,.08)':'var(--surface)'};color:${subColor};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0">${initials}</div>`;
       const lkey=isoHoy+'_'+c.nom;
-      const saludo=(hoyLinks[lkey]||{}).saludo||'pendiente';
+      const _aplica=_saludoAplica(c), saludo=(hoyLinks[lkey]||{}).saludo||(_aplica?'pendiente':'no_aplica');
       // Mañana todavía no pasó: no tiene sentido trackear si se mandó saludo.
       const saludoBtn=esManana?'':`<button data-k="${String(lkey).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="event.stopPropagation();window._hoySaludoCycle(this.dataset.k)" style="margin-top:5px;border:1px solid ${_SALUDO_COLOR[saludo]}40;background:${_SALUDO_BG[saludo]};color:${_SALUDO_COLOR[saludo]};border-radius:20px;padding:2px 9px;font-size:${isMob?'10px':'9.5px'};font-weight:700;cursor:pointer">${_SALUDO_LABEL[saludo]}</button>`;
       const leyendaBadge=c.leyenda?`<span class="ih-ley"><i class="ti ti-star-filled"></i>Leyenda</span>`:'';
       return `
-      <div data-cumple="${String(lkey).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="${c.onclick}" class="ih-match ih-bd${c.leyenda?' ley':''}" style="cursor:pointer">
+      <div data-cumple="${String(lkey).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"${_aplica?'':' data-noaplica="1"'} onclick="${c.onclick}" class="ih-match ih-bd${c.leyenda?' ley':''}" style="cursor:pointer">
         ${avatar}
         <div class="ih-mt">
           <div class="ih-bdn" style="font-size:${isMob?'13px':'12.5px'};font-weight:700;color:${rowColor}">${c.nom}${leyendaBadge}</div>
@@ -10020,7 +10032,7 @@ function _recCumplesDerivados(){
       const doc=new DOMParser().parseFromString(html,'text/html');
       doc.querySelectorAll('[data-cumple]').forEach(row=>{
         const k=row.getAttribute('data-cumple')||''; const m=k.match(/^(\d{4}-\d{2}-\d{2})_(.+)$/); if(!m||vistos.has(k)) return; vistos.add(k);
-        const st=links[k]||{}, estado=st.saludo||'pendiente';
+        const st=links[k]||{}, estado=st.saludo||(row.getAttribute('data-noaplica')?'no_aplica':'pendiente'); // regla del saludo: ver _saludoAplica
         if(estado==='no_aplica') return;
         const D=m[1], nom=m[2], info=row.children[1];
         const sub=info&&info.children[1]?info.children[1].textContent.replace(/\s+/g,' ').trim():'';
