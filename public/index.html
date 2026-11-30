@@ -1952,6 +1952,7 @@ table.gt tr.uy td:last-child{border-radius:0 12px 12px 0}
 .mr-rq{margin-top:5px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:13.5px;color:#F4F7FB}.mr-rq b{font-weight:700}.mr-rq i{font-style:normal;color:rgba(239,243,248,.4);margin:0 2px}.mr-rq em{margin-left:auto;font-style:normal;font-weight:800}.mr-rq em.g{color:#4ADE80}.mr-rq em.p{color:#F87171}
 .mr-rp{font-size:11.5px;color:rgba(239,243,248,.55);margin-right:2px}.mr-cn{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:2px 8px 2px 5px;border-radius:99px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
 .mr-rw{margin-top:4px;font-size:11.5px;color:rgba(239,243,248,.5)}
+.mr-r.cr{border-color:rgba(252,211,77,.45)}.mr-cruce{margin-top:9px;padding:8px 10px;border-radius:10px;background:rgba(252,211,77,.08);border:1px dashed rgba(252,211,77,.4)}.mr-cruce .t{display:block;font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#FCD34D;margin-bottom:4px}.mr-cruce div{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;font-weight:600;color:#F4F7FB}.mr-cruce div b{font-weight:800}.mr-cruce div i{font-style:normal;color:rgba(239,243,248,.45)}.mr-cruce small{display:block;margin-top:3px;font-size:11px;color:rgba(239,243,248,.55)}
 .mr-esc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mr-esc>div{padding:10px;border-radius:14px;border:1px solid rgba(255,255,255,.1);text-align:center}.mr-esc b{display:block;font-size:12px;margin-bottom:4px}.mr-esc span{font-size:11.5px;color:rgba(239,243,248,.7);line-height:1.35;display:block}
 .mr-esc .g b{color:#4ADE80}.mr-esc .e b{color:#FCD34D}.mr-esc .p b{color:#F87171}
 .mr-m{display:flex;align-items:center;gap:10px;padding:8px 2px;border-top:1px solid rgba(255,255,255,.07);font-size:13px;color:#F4F7FB}.mr-m:first-of-type{border-top:none}.mr-m .d{color:rgba(239,243,248,.5);width:38px}.mr-m .n{flex:1;display:flex;align-items:center;gap:8px}.mr-m b{font-family:'Space Grotesk','Inter',sans-serif}
@@ -42007,13 +42008,21 @@ window._mundResumenVivoLoad=async function(cid){
             if(jugado){ const gU=lo?m.HomeTeamScore:m.AwayTeamScore, gR=lo?m.AwayTeamScore:m.HomeTeamScore, gano=m.Winner===cfg.team; res=`<em class="${gano?'g':'p'}">${gU}–${gR}${(m.HomeTeamPenaltyScore||m.AwayTeamPenaltyScore)?' (pen.)':''}</em>`; tono=gano?'ok':'ko'; } }
           else if(cand.length===1) quien=`<span class="mr-rp">Rival</span>${flag(nomAb[cand[0]]||cand[0])}<b>${esc(nomAb[cand[0]]||cand[0])}</b>`;
           else if(cand.length===2) quien=`<span class="mr-rp">Ganador de</span>${flag(nomAb[cand[0]]||cand[0])}${esc(nomAb[cand[0]]||cand[0])} <i>–</i> ${flag(nomAb[cand[1]]||cand[1])}${esc(nomAb[cand[1]]||cand[1])}`;
+          // Felipe (30/11/2026): «destacar el cruce que nos importa» → el partido que define al próximo rival, con día, hora y resultado en vivo.
+          let cruce='';
+          if(!m&&cand.length===2){ const cm=koAll.find(x=>{ const t=[ab(x.Home),ab(x.Away)]; return t.includes(cand[0])&&t.includes(cand[1]); });
+            if(cm){ const hN=nm(cm.Home), aN=nm(cm.Away), hS=cm.HomeTeamScore, aS=cm.AwayTeamScore, fin=cm.MatchStatus===0||!!cm.Winner, enV=vivo(cm);
+              const pen=(fin&&(cm.HomeTeamPenaltyScore||cm.AwayTeamPenaltyScore))?` (${cm.HomeTeamPenaltyScore}–${cm.AwayTeamPenaltyScore} pen.)`:'';
+              const marc=(fin||enV)&&hS!=null?`<b>${hS}–${aS}</b>${pen}`:'';
+              const gan=fin&&cm.Winner?(String(cm.Winner)===String(cm.Home.IdTeam)?hN:aN):'';
+              cruce=`<div class="mr-cruce"><span class="t">El cruce que importa</span><div>${flag(hN)}${esc(hN)} ${marc||'<i>vs.</i>'} ${esc(aN)}${flag(aN)}${enV?` <span class="mr-live">EN VIVO ${esc(cm.MatchTime||'')}</span>`:''}</div><small>${gan?`Pasa ${esc(gan)}: es el rival de Uruguay en ${esc(r.toLowerCase())}`:fmtD(cm.Date)}</small></div>`; } }
           else if(cand.length>8) quien=`<span class="mr-rp">Ganador de la otra mitad del cuadro</span>`;
           else quien=`<span class="mr-rp">Uno de</span>${cand.map(a=>`<span class="mr-cn">${flag(nomAb[a]||a)}${esc(nomAb[a]||a)}</span>`).join('')}`;
           if(!cuando){ const ds=all.filter(x=>stage(x)===r).map(x=>new Date(x.Date)).sort((a,b)=>a-b); cuando=r==='Final'&&ds.length?fmtD(ds[0]):(ds.length?'Fecha '+fd(r):'Fecha a confirmar por FIFA'); }
           if(actual<0&&!jugado&&!elim) actual=k;
           const cls=elim&&!m?'off':(k===actual?'now':tono);
           if(jugado&&m.Winner!==cfg.team) elim=true;
-          return `<div class="mr-r ${cls}"><div class="mr-rt">${r}${k===actual?`<span>${m&&vivo(m)?'en juego':'próximo'}</span>`:''}</div><div class="mr-rq">${quien}${res}</div><div class="mr-rw">${cuando}</div></div>`;
+          return `<div class="mr-r ${cls}${cruce?' cr':''}"><div class="mr-rt">${r}${k===actual?`<span>${m&&vivo(m)?'en juego':'próximo'}</span>`:''}</div><div class="mr-rq">${quien}${res}</div><div class="mr-rw">${cuando}</div>${cruce}</div>`;
         }).join('');
       }
       return '';
