@@ -25236,7 +25236,7 @@ function renderJugadores(){
         <input type="file" accept="image/*" id="mayor-inp-${mayorKeyEnc}" style="display:none" onchange="_mayorPhotoSelected('${mayorKeyEnc}',this)">
       </div>
       <div class="jf-id">
-        <div class="jf-nm" style="font-size:${Math.max(11,Math.min(15.5,Math.round(2150/Math.max(nom.length,1))/10))}px">${nom}</div>
+        <div class="jf-nm" style="font-size:${Math.max(10.5,Math.min(15.5,Math.round(2150/Math.max(nom.length+(window._paisSecDe(nom)?3:0),1))/10))}px">${nom}${window._paisSecSpan(nom)}</div>
         <div class="jf-club" id="jclub-${nomId}" onclick="event.stopPropagation();jToggleClubEdit('${nomSafe}',this)" title="Tocar para editar club">${_flag}<span>${_clubCorto(club)}${customClub!==undefined?' ✎':''}</span></div>
         <div class="jf-age" onclick="event.stopPropagation();_editMayorNac('${nomSafe}')" style="cursor:pointer" title="Editar fecha de nacimiento">${_nacAge2!==null?(isFallecido?`${_nacFmt(_nacIso)}`:`<b style="color:rgba(239,243,248,.85);font-weight:600">${_nacAge2} años</b> · ${_nacFmt(_nacIso)}`):'<span style="opacity:.55">+ fecha nac.</span>'}</div>
         ${typeof _famHtml==='function'?_famHtml(nom):''}
@@ -32931,7 +32931,7 @@ function _renderLocalHome(){
         <input type="file" accept="image/*" id="loc-inp-${photoKeyEnc}" style="display:none" onchange="_localPhotoSelected('${photoKeyEnc}',this)">
       </div>
       <div class="jf-id">
-        <div class="jf-nm" style="font-size:${Math.max(11,Math.min(15.5,Math.round(2150/Math.max(j.nom.length,1))/10))}px">${j.nom}</div>
+        <div class="jf-nm" style="font-size:${Math.max(10.5,Math.min(15.5,Math.round(2150/Math.max(j.nom.length+(window._paisSecDe(j.nom,j)?3:0),1))/10))}px">${j.nom}${window._paisSecSpan(j.nom,j)}</div>
         <div class="jf-club" onclick="event.stopPropagation();_localEditClubInline('${nomSafe}','${j.clubPais||'uy'}',this)" title="Tocar para editar club">${_fl}<span>${_clubCorto(j.clubActual||'')||'—'}</span></div>
         ${_nacAge2!==null?`<div class="jf-age"><b style="color:rgba(239,243,248,.85);font-weight:600">${_nacAge2} años</b> · ${_nacFmtStr}</div>`:''}
         ${typeof _famHtml==='function'?_famHtml(j.nom):''}
@@ -44955,9 +44955,13 @@ function _regaloTip(el, on, tap){
   if(tap){ clearTimeout(window._regaloTipT); window._regaloTipT=setTimeout(()=>_regaloTip(el,0),2600); }
 }
 window._regaloTip=_regaloTip; // los onmouseenter/onclick inline buscan la función en window
+// Doble nacionalidad: un solo criterio para TODAS las fichas (Mayor, Local, Juveniles): bandera chica y tenue al lado del nombre (Felipe, 30/11/2026).
+window._paisSecDe=function(nom,e){ const J=(typeof JUGADORES!=='undefined'&&JUGADORES[nom])||{}; const b=(window.JUV_PAIS_SEC||{})[nom]; const f=(e&&e.paisSec)||J.paisSec||(b&&b[0]); if(!f) return null; return [f,(e&&e.paisSecLabel)||J.paisSecLabel||(b&&b[1])||'']; };
+window._paisSecSpan=function(nom,e){ const r=window._paisSecDe(nom,e); return r?`<span title="También nacionalidad ${r[1]}" style="margin-left:6px;font-size:.82em;opacity:.85">${r[0]}</span>`:''; };
 // Doble nacionalidad de juveniles: UNA sola base. Cualquier ficha (de cualquier lista o ciclo) muestra la bandera al lado del nombre.
 window.JUV_PAIS_SEC={
   'Matteo Correia':['🇲🇽','México'],
+  'Francisco Sorondo':['🇧🇷','Brasil'], // Transfermarkt: Uruguay / Brasil (30/11/2026)
   'Nicolás Rodríguez Gómez':['🇪🇸','España'],
   'Mathías de las Carreras':['🇦🇷','Argentina'],
   'Matias Mancuso':['🇮🇹','Italia'],
@@ -44995,7 +44999,7 @@ function _juvFichaCard(p, hist, off, extraIcon){
   const isJuvCapitan = !!(stor.get('auf4_capitan',{})[p.nom]);
   const isJuvLeyenda = (typeof LEYENDAS_SET!=='undefined'&&LEYENDAS_SET.has(p.nom))||!!(stor.get('auf4_leyendas',{})[p.nom]);
   const _ps2=(window.JUV_PAIS_SEC||{})[p.nom]||null; // base única de doble nacionalidad: vale en todas las listas y ciclos (Felipe, 30/11/2026)
-  const paisSec = p.paisSec||_jugEntry?.paisSec||(_ps2&&_ps2[0]);
+  const _psd=window._paisSecDe(p.nom,p); const paisSec=_psd&&_psd[0];
   const tag=(txt,title,cls)=>`<span class="jf-tag ${cls||''}" title="${title}">${txt}</span>`;
   const badges = [
     isChamp?tag('Campeón','Campeón Mundial Sub-20 · Argentina 2023','gold'):'',
@@ -45032,7 +45036,7 @@ function _juvFichaCard(p, hist, off, extraIcon){
         <input type="file" accept="image/*" id="juv-photo-input-${nomEnc}" style="display:none" onchange="_juvPhotoSelected('${nomEnc}',this)">
       </div>
       <div class="jf-id">
-        <div class="jf-nm" style="font-size:${Math.max(10.5,Math.min(15.5,Math.round(2150/Math.max(p.nom.length+(paisSec?3:0),1))/10))}px">${(window.JUV_NOMBRE_MOSTRAR&&JUV_NOMBRE_MOSTRAR[p.nom])||p.nom}${paisSec?`<span title="También nacionalidad ${p.paisSecLabel||_jugEntry?.paisSecLabel||(_ps2&&_ps2[1])||''}" style="margin-left:6px;font-size:.82em;opacity:.85">${paisSec}</span>`:''}</div>
+        <div class="jf-nm" style="font-size:${Math.max(10.5,Math.min(15.5,Math.round(2150/Math.max(p.nom.length+(paisSec?3:0),1))/10))}px">${(window.JUV_NOMBRE_MOSTRAR&&JUV_NOMBRE_MOSTRAR[p.nom])||p.nom}${paisSec?`<span title="También nacionalidad ${_psd?_psd[1]:''}" style="margin-left:6px;font-size:.82em;opacity:.85">${paisSec}</span>`:''}</div>
         <div class="jf-club${(isJuvRetirado||isJuvFallecido)?' ro':''}" onclick="${(isJuvRetirado||isJuvFallecido)?'':'_editJuvClub(\''+nomSafe+'\',this)'}" title="${isJuvRetirado?'Retirado':isJuvFallecido?'Fallecido':'Tocar para editar club'}">
           ${(isJuvFallecido||isJuvRetirado)?'':`<img src="https://flagcdn.com/w20/${juvPais}.png" onerror="this.style.display='none'">`}
           <span>${isJuvFallecido?'Fallecido':isJuvRetirado?'Retirado':_clubCorto(clubShow||'Sin club')}${(clubEdited&&!isJuvRetirado&&!isJuvFallecido)?' ✎':''}</span>
@@ -46114,7 +46118,7 @@ function _buildJuvCompBody(compId, color, catData){
           <div class="jf-ph" onclick="_clickJuvPhoto('${nomEnc}')" title="Click para cargar/editar foto"><div class="jf-ph-in">${avatar}</div><i class="ti ti-camera"></i>
             <input type="file" accept="image/*" id="juv-photo-input-${nomEnc}" style="display:none" onchange="_juvPhotoSelected('${nomEnc}',this)"></div>
           <div class="jf-id">
-            <div class="jf-nm" style="font-size:${Math.max(11,Math.min(15.5,Math.round(2150/Math.max(j.nom.length,1))/10))}px">${j.nom}</div>
+            <div class="jf-nm" style="font-size:${Math.max(10.5,Math.min(15.5,Math.round(2150/Math.max(j.nom.length+(window._paisSecDe(j.nom,j)?3:0),1))/10))}px">${j.nom}${window._paisSecSpan(j.nom,j)}</div>
             <div class="jf-club"><img src="https://flagcdn.com/w20/${pais}.png" onerror="this.style.display='none'"><span>${clubTxt||'Sin club'}</span></div>
           </div>
         </div>
