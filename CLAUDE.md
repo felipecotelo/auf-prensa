@@ -72,3 +72,5 @@ La app Recordatorios de la Mac, el Chrome de Felipe con sus sesiones (X, Transfe
 - Nunca decir «la nueva piel» para camisetas o indumentaria.
 - Precisión total al vincular escudos con clubes.
 - Cada regla nueva que se fije con Felipe se agrega también a este CLAUDE.md.
+- Navegador: usar siempre el Chrome «Browser 1» (deviceId b4149c14) de la Air, sin preguntar (01/12/2026).
+- Datos de AUF: verificarlos siempre en auf.org.uy (o buscando en Google «<jugador> AUF») sin pedírselos a Felipe (01/12/2026).
