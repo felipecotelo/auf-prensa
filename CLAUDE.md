@@ -1,0 +1,64 @@
+# AUF Prensa — instrucciones para Claude
+
+App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: https://baseceleste.up.railway.app (deploy automático con cada push a `main`). Español rioplatense, respuestas cortas, sin volcar salidas largas.
+
+## Cómo trabajar en el repo
+- Siempre `git pull` antes de editar (puede haber cambios de otras sesiones).
+- Push a `main` autorizado sin preguntar. Commits con la línea final `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` (o el modelo que corresponda).
+- **Nunca `git add -A`** ni `git add public`: un add masivo borró 321 fotos y escudos de producción. Agregar archivos concretos (`git add public/index.html`) y mirar `--stat` antes de pushear.
+- Código: casi todo en `public/index.html` (JS/CSS/datos en un solo archivo), más `server.js` y `fifa-sync.js`.
+- Al insertar CSS con scripts Python, ojo con las llaves dobles `{{ }}` en strings que no son f-string: rompieron toda la hoja de estilos una vez. Revisar CSS además de JS.
+- Probar en local antes de pushear: `python3 -m http.server 3012 --directory public` y abrir `localhost:3012/index.html`. Todo cambio visual se mira renderizado (captura), no alcanza con «se ve bien por el código».
+
+## Datos (Supabase `sync_data`)
+- La app sincroniza claves `auf4_*` en Supabase (`sync_data`, `key`/`value` como string JSON). La clave pública está en `server.js` (`SB_ANON_KEY`).
+- **Antes de escribir a mano: respaldo** de la clave en `backups/` y, después, comparar lo que quedó en el servidor con lo esperado.
+- Escribir con `curl` POST `?on_conflict=key` + `Prefer: resolution=merge-duplicates`, usando un archivo temporal **único** creado y borrado en el mismo comando. Nunca reutilizar un temporal genérico (un POST viejo pisó `auf4_recordatorios`).
+- En arrays sincronizados (recordatorios, etc.) **nunca quitar ítems por id**: solo agregar, marcar o hacer ajustes; si no, las pestañas abiertas entran en conflicto.
+- Nunca mutar datos compartidos con `stor.set` o funciones de la app desde una pestaña de prueba: su localStorage puede estar viejo y pisa el servidor.
+- Ningún código automático puede pisar o borrar lo que Felipe cargó a mano. Lo que edita en el cronograma (`auf4_evtxt`) es su versión: leer con `getEvTxt`, nunca sobrescribir.
+
+## Reglas fijas (no negociables)
+- **Nunca tocar para atrás:** todo cambio de reglas, formatos o defaults aplica hacia adelante; no modificar partidos, fichas o datos anteriores sin pedido explícito.
+- **No inventar datos:** dorsal, club, posición, fecha o convocatoria sin fuente → el campo queda vacío. No crear personas a partir de nombres sueltos.
+- **Chequear antes de decir:** verificar con todas las fuentes de la app antes de afirmar un dato.
+- **Reutilizar criterios y componentes existentes:** antes de crear una marca, etiqueta o vista nueva, buscar cómo se resolvió un caso parecido y copiar ese patrón. Inventar un formato distinto cada vez rompe la estructura general de la web.
+- **Fichas siempre iguales:** un ajuste a una ficha (Mayor, Local o Juveniles) se aplica a las tres.
+- **Todo conectado:** un dato confirmado o en vivo se ve igual en todas las pestañas.
+- Tocar solo lo pedido; si hay ambigüedad de diseño, preguntar.
+
+## Nombres, clubes y personas
+- Con o sin tilde, con o sin segundo nombre: es la misma persona. Unificar a la grafía de la app (manda sobre PDFs oficiales con faltas). Lautaro Muñiz va sin tilde.
+- Felipe nombra por apellido o por nombre solo: resolver a la ficha sin preguntar.
+- Club: siempre el más reciente en todas las apariciones (incluso convocatorias viejas). Transfermarkt es la referencia. Clubes desde una base única (`CLUBES_DB`, nombre corto + bandera); club nuevo → preguntar.
+- Periodistas con nombre y apellido (Rodrigo Vázquez), nunca apodos.
+- No cambiar puestos de jugadores salvo pedido.
+- Doble nacionalidad: bandera chica y tenue al lado del nombre, solo para quien **nació** en otro país (no por pasaporte de ascendencia). Base única `window.JUV_PAIS_SEC` + `paisSec` de `JUGADORES`; helper `_paisSecDe`.
+
+## Formatos de la web
+- Hora con la h pegada: 12h, 18:00h, 26h.
+- Asterisco de aclaración pegado al texto.
+- Colores de resultados: ganado verde, empatado amarillo, perdido rojo; goles a favor verde, en contra rojo. Con definición por penales, el color es el de la tanda. Los goles de la tanda (FIFA Period 11) **no** son goles del partido; la tanda va como informe aparte (`penTakers`, `penTakersRival`, `penPrimero`).
+- Paleta de categorías única (`CAT_PAL`, la del Google Calendar). Evitar el violeta. El celeste es de Uruguay. No borrar más emojis de los que ya hay.
+- Fixture de torneos: encabezado por etapa (Fase de grupos · Grupo X / cruces / final), partidos ordenados por fecha, tarjeta `jm-card`. Amistosos: encabezado por ventana («Viaje a X · mes año» / «Amistosos en Uruguay · mes año»). Doble amistoso = dos partidos, nunca «ida y vuelta».
+- Marcas de estado en la convocatoria semanal juvenil: pestaña de color pegada arriba de la ficha (`fx-llam`). Existentes: TRABAJARÁN CON LA SUB-17, INVITADO A ENTRENAR, FUERA DE LA LISTA, NO LO CEDE SU CLUB (`noCedido`, naranja), SE SUMÓ MÁS TARDE (`sumoTarde`), SE LESIONÓ (`seLesiono`, solo puntual). Un lesionado común lleva solo el borde rojo.
+- Panel Recordatorios de Inicio: queda blanco. Recordatorios con titular de una línea y acotación mínima; el día del partido en el título solo si el aviso llega con más de 1 día de anticipación.
+
+## Calendar «Selección | Planificación»
+- Id `s6dj1nnp4cmf9k2l5c9d2i6tv8@group.calendar.google.com`. Solo la app AUF escribe ahí. Siempre `notificationLevel NONE` (nunca avisar a invitados). Descripciones cortas.
+- Partido o final con hora confirmada: evento con hora (sin la hora en el título); sin hora: día completo. Contrastar horarios con más de una fuente (365scores suele fallar).
+- De los cronogramas juveniles se toman solo los horarios de entrenamiento (y los viajes, de día completo). Si los horarios cambian según el día, la `fecha` de la convocatoria va sin hora para que la app no pise los eventos.
+- Toda semifinal/final del fútbol uruguayo y todo torneo oficial que nos toque va al Calendar apenas se sabe.
+- Calendar de Google y calendario de la app son cosas distintas: no mezclar.
+
+## Cumpleaños y fechas históricas
+- La app avisa de todo cumpleaños con fecha cargada. Se saluda en redes solo a Leyendas o a quien estuvo convocado en una de las 2 últimas listas de la Mayor (`_saludoAplica`); los ex DT se ven pero no se saludan.
+- Todo reservado de la Mayor necesita ficha, fecha confirmada y cumpleaños en el Calendar (lo controla una tarea local diaria).
+
+## Fuentes
+- FIFA API (Mundiales juveniles): `api.fifa.com/api/v3/calendar/matches`, `live/football/{comp}/{season}/{stage}/{match}`, `timelines/...`.
+- Transfermarkt: club actual, fechas, lugar de nacimiento (leer «Lugar de nacimiento», no «Nacionalidad»). Bloquea ráfagas: de a uno con pausa.
+- Estadísticas de carrera: se corroboran con auf.org.uy ~48h después; si Felipe confirma un dato de la Pizarra, gana la Pizarra.
+
+## Lo que NO se puede hacer desde la nube
+La app Recordatorios de la Mac, el Chrome de Felipe con sus sesiones (X, Transfermarkt, FotMob), las tareas programadas locales y los archivos de Dropbox viven en su Mac: esas tareas se hacen en una sesión local.
