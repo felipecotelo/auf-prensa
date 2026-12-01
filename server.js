@@ -1447,8 +1447,14 @@ const SB_ANON_KEY = 'sb_publishable_GaiAMaH49DGCJgzDOTKHSQ_42jKWXNq';
 // pública pase a ser de solo lectura. Sin ella, sigue usando la pública (modo transición).
 const SB_WRITE_KEY = process.env.SUPABASE_SERVICE_KEY || SB_ANON_KEY;
 const BACKUP_PREFIX = '_syncbackup_';
-const BACKUP_INTERVAL_MS = 30 * 60 * 1000; // cada 30 min
-const BACKUP_KEEP = 240; // ~5 días guardando cada 30 min
+// Cada 30 min se fija (con dos consultas mínimas, sin bajar datos) si hace falta un respaldo.
+// Solo copia la base entera si hubo cambios desde el último respaldo y pasaron al menos 3 h,
+// o si pasó un día entero sin respaldo. Antes copiaba todo cada 30 min, hubiera cambios o no:
+// era lo que más tráfico de Supabase consumía (1/12/2026).
+const BACKUP_INTERVAL_MS = 30 * 60 * 1000;      // cada cuánto se revisa
+const BACKUP_MIN_GAP_MS  = 3 * 60 * 60 * 1000;  // mínimo entre respaldos con cambios
+const BACKUP_MAX_GAP_MS  = 24 * 60 * 60 * 1000; // un respaldo por día aunque no haya cambios detectados
+const BACKUP_KEEP = 240; // cantidad de respaldos que se guardan (igual que antes)
 
 function sbRequest(method, urlPath, body, extraPrefer) {
   return new Promise((resolve, reject) => {
@@ -1475,8 +1481,27 @@ function sbRequest(method, urlPath, body, extraPrefer) {
   });
 }
 
+// Decide si toca respaldar. Lee solo la clave y la fecha del último respaldo y la fecha
+// de la última edición real (una fila cada una, sin los datos).
+async function backupNeeded() {
+  const enc = encodeURIComponent(BACKUP_PREFIX + '%');
+  const last = JSON.parse(await sbRequest('GET', `/rest/v1/sync_data?select=key,updated_at&key=like.${enc}&order=key.desc&limit=1`) || '[]')[0];
+  if (!last || !last.updated_at) return { ok: true, why: 'no hay respaldos' };
+  const lastAt = Date.parse(last.updated_at);
+  const age = Date.now() - lastAt;
+  if (!(age >= 0)) return { ok: true, why: 'fecha del último respaldo inválida' };
+  if (age >= BACKUP_MAX_GAP_MS) return { ok: true, why: 'pasó un día sin respaldo' };
+  if (age < BACKUP_MIN_GAP_MS) return { ok: false, why: 'último respaldo hace menos de 3 h' };
+  const ch = JSON.parse(await sbRequest('GET', `/rest/v1/sync_data?select=updated_at&key=not.like.${enc}&order=updated_at.desc.nullslast&limit=1`) || '[]')[0];
+  const chAt = ch && ch.updated_at ? Date.parse(ch.updated_at) : NaN;
+  if (!(chAt > lastAt)) return { ok: false, why: 'sin cambios desde el último respaldo' };
+  return { ok: true, why: 'hubo cambios' };
+}
+
 async function runSyncDataBackup() {
   try {
+    const need = await backupNeeded();
+    if (!need.ok) { console.log(`[backup] se saltea: ${need.why}`); return; }
     // Antes esto traía la tabla ENTERA (select sin filtro) y descartaba los backups
     // viejos en JS — con hasta 240 snapshots acumulados, cada uno una copia completa
     // de los datos reales, cada corrida re-bajaba todo eso solo para tirarlo. Eso
@@ -1489,7 +1514,7 @@ async function runSyncDataBackup() {
     if (!realRows.length) { console.warn('[backup] snapshot vacío, no se guarda'); return; }
     const key = BACKUP_PREFIX + new Date().toISOString().replace(/[:.]/g, '-');
     await sbRequest('POST', '/rest/v1/sync_data', [{ key, value: JSON.stringify(realRows), updated_at: new Date().toISOString() }]);
-    console.log(`[backup] snapshot guardado: ${key} (${realRows.length} filas)`);
+    console.log(`[backup] snapshot guardado: ${key} (${realRows.length} filas; ${need.why})`);
 
     const rawBackupKeys = await sbRequest('GET', `/rest/v1/sync_data?select=key&key=like.${encodeURIComponent(BACKUP_PREFIX + '%')}`);
     const backupRows = JSON.parse(rawBackupKeys || '[]').sort((a, b) => a.key < b.key ? 1 : -1);
