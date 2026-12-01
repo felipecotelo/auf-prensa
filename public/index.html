@@ -260,13 +260,6 @@ body{background:var(--surface);color:var(--text);font-size:14px;line-height:1.5;
   .nav-right button{display:none!important}
   .nav-badge{display:none!important}
   #sync-dot{display:inline-block!important;flex-shrink:0}
-  #btn-cloud-save{
-    display:flex!important;align-items:center;justify-content:center;
-    width:32px;height:32px;border-radius:50%;padding:0;
-    background:rgba(255,255,255,.06);border:none;color:rgba(255,255,255,.7);
-  }
-  #btn-cloud-save .nav-sync-lbl{display:none}
-  #btn-cloud-save i{font-size:16px}
   /* ── QUICKBAR: full-width tab strip ── */
   .mob-quickbar{
     display:flex;align-items:stretch;
@@ -4381,8 +4374,6 @@ button[id^="pw-agfmt-"].on{background:var(--cel)!important;color:#fff!important;
   </div>
   <div class="nav-right">
     <span id="sync-dot" title="Sincronizando..." style="width:8px;height:8px;border-radius:50%;background:#F59E0B;display:inline-block;flex-shrink:0;cursor:default;transition:background .4s"></span>
-    <button class="nav-btn" id="btn-cloud-load" onclick="serverLoad()" title="Cargar datos del servidor"><i class="ti ti-cloud-download" style="font-size:12px"></i> <span class="nav-sync-lbl">Cargar</span></button>
-    <button class="nav-btn" id="btn-cloud-save" onclick="serverSave()" title="Guardar datos en el servidor"><i class="ti ti-cloud-upload" style="font-size:12px"></i> <span class="nav-sync-lbl">Guardar</span></button>
     <button class="nav-btn" onclick="exportData()"><i class="ti ti-download" style="font-size:12px"></i> <span class="nav-sync-lbl">Backup</span></button>
     <button class="nav-btn" id="btn-foto-upload" onclick="window._btnSubirFotos()" title="Subir todas las fotos a la nube para que sean visibles desde cualquier dispositivo"><i class="ti ti-photo-up" style="font-size:12px"></i> <span class="nav-sync-lbl">Fotos</span></button>
 
@@ -4400,7 +4391,6 @@ button[id^="pw-agfmt-"].on{background:var(--cel)!important;color:#fff!important;
   </div>
   <div id="mob-hdr-right">
     <span id="mob-sync-dot2" style="width:8px;height:8px;border-radius:50%;background:#F59E0B;display:none;flex-shrink:0"></span>
-    <button onclick="serverSave()" style="width:32px;height:32px;border-radius:50%;background:rgba(255,255,255,.06);border:none;color:rgba(255,255,255,.7);display:flex;align-items:center;justify-content:center;cursor:pointer"><i class="ti ti-cloud-upload" style="font-size:16px"></i></button>
   </div>
 </div>
 <!-- Mobile simplificado: se eliminó el quickbar (Prensa/Redes/Estructura/Planificador),
@@ -7386,7 +7376,6 @@ function renderClosedBanner(){
     });
   }catch(_){}
 })();
-let _autoSyncDirty=false;
 // ── Supabase cloud sync ────────────────────────────────────────────────────
 const _SB_URL='https://wsiudiexcodrhyejevco.supabase.co';
 const _SB_KEY='sb_publishable_GaiAMaH49DGCJgzDOTKHSQ_42jKWXNq';
@@ -7754,8 +7743,6 @@ const stor = {
     cloudPushDebounced(k,v,opts);
     try{
       localStorage.setItem(k,json);
-      _autoSyncDirty=true;
-      triggerAutoSave();
       if(k===KDayActs||k===KCalT) _gcalNovSoon(); // actividades de la Fecha FIFA nov → Calendar
     }catch(err){
       if(err.name!=='QuotaExceededError')throw err;
@@ -7765,7 +7752,6 @@ const stor = {
       localStorage.removeItem('auf4_photos');
       try{
         localStorage.setItem(k,json);
-        _autoSyncDirty=true;
       }catch(err2){
         console.error('localStorage sigue lleno tras liberar espacio',err2);
         toast('⚠️ Almacenamiento local lleno — el cambio puede no haberse guardado. Avisale a Felipe.');
@@ -13971,9 +13957,7 @@ async function handleImport(e){
 
       renderInicio();renderLog(curLog);await renderPlantel();renderCal();
 
-      // Auto-guardar en servidor si estamos online
-      const saved=await ghSave({localStorage:d.localStorage||{},photos:d.photos||{}});
-      toast(saved?'✅ Importado y guardado en servidor':'✅ Importado (guardá en servidor para sincronizar)');
+      toast('✅ Importado');
     }catch(err){alert('Archivo no válido: '+err.message)}
   };
   r.readAsText(file);e.target.value='';
@@ -14161,7 +14145,6 @@ function editEventTime(date,idx,el){
     const reschEntry=getEvResch()[evKey(date,idx)];
     if(reschEntry){
       saveEvResch(date,idx,reschEntry.toDate,val);
-      serverSave(true);
       rerenderDayEvents(reschEntry.toDate);
       return;
     }
@@ -14250,7 +14233,6 @@ function rescheduleEvent(origDate,origIdx,renderDay,ev){
     saveEvResch(origDate,origIdx,d,t);
     rerenderDayEvents(origDate);
     rerenderDayEvents(d);
-    serverSave(true);
     close();
   });
   setTimeout(()=>inner.querySelector('#resch-time')?.focus(),50);
@@ -30646,27 +30628,6 @@ async function syncLineupESPN(matchId){
 // ═══════════════════════════════════════════════════════════════════════════
 const IS_SERVER = location.protocol !== 'file:' && location.hostname !== 'localhost';
 const API_BASE  = 'https://baseceleste.up.railway.app';
-// Sync directo a GitHub — funciona desde file:// y desde cualquier dispositivo
-async function ghLoad(){
-  try{
-    const r=await fetch(API_BASE+'/api/load');
-    const d=await r.json();
-    return{data:d.ok?d.data:null};
-  }catch{return{data:null};}
-}
-
-async function ghSave(payload){
-  try{
-    const r=await fetch(API_BASE+'/api/save',{
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(payload)
-    });
-    const d=await r.json();
-    return d.ok;
-  }catch{return false;}
-}
-
 // ═══════════════════════════════════════════════════════════════════════════
 // AUTO-SYNC ESPN — alineación y participación automáticas
 // ═══════════════════════════════════════════════════════════════════════════
@@ -30889,80 +30850,6 @@ function showMatchStatus(matchId, status, clock){
   });
 }
 const LS_KEYS = [KL,KC,KD,KP,KPart,KPhoto,KFix,KCalT,KEvN,KEvS,KEvP,KDayClosed,KDayActs,KInj,KEvC,KEvTxt,KEvLink,KEvFifa,KEvFifaOrig,KEvManualAt,KYellow,KEvOblig,KAeroUy,KEvHidden,KGrafica,KStatsOrder,KMvp,KCardTrack,KStatsDelta,KManualDelta,KMatchDelta,KCardSynced,KMatchEvents,KDelegacion,KInfoTexts,KLineup,KEvResch];
-
-async function serverSave(silent){
-  if(IS_RESTRICTED) return;
-  const btn=document.getElementById('btn-cloud-save');
-  if(!silent){btn.disabled=true; btn.innerHTML='<i class="ti ti-loader-2 ti-spin" style="font-size:12px"></i>';}
-  try{
-    const lsData={};
-    LS_KEYS.forEach(k=>{const v=localStorage.getItem(k);if(v)lsData[k]=v;});
-    // Las fotos ya no viajan por acá — viven en Supabase Storage (auto-subida al guardar
-    // cada foto). Mandarlas también por este camino superaba el límite de tamaño de GitHub.
-    const ok=await ghSave({localStorage:lsData,photos:{}});
-    if(ok){
-      _autoSyncDirty=false;
-      if(silent){toast('☁️ Autoguardado');return;}
-      btn.className='nav-btn sync-ok';
-      btn.innerHTML='<i class="ti ti-cloud-check" style="font-size:12px"></i> <span class="nav-sync-lbl">Guardado</span>';
-      toast('☁️ Guardado');
-      setTimeout(()=>{btn.className='nav-btn';btn.innerHTML='<i class="ti ti-cloud-upload" style="font-size:12px"></i> <span class="nav-sync-lbl">Guardar</span>';btn.disabled=false;},3000);
-    } else throw new Error('GitHub error');
-  }catch(e){
-    if(silent)return;
-    btn.className='nav-btn sync-err';
-    btn.innerHTML='<i class="ti ti-cloud-x" style="font-size:12px"></i> <span class="nav-sync-lbl">Error</span>';
-    toast('⚠ Error al guardar: '+e.message);
-    setTimeout(()=>{btn.className='nav-btn';btn.innerHTML='<i class="ti ti-cloud-upload" style="font-size:12px"></i> <span class="nav-sync-lbl">Guardar</span>';btn.disabled=false;},3000);
-  }
-}
-
-let _autoSyncDebounceTimer=null;
-function triggerAutoSave(){
-  clearTimeout(_autoSyncDebounceTimer);
-  _autoSyncDebounceTimer=setTimeout(()=>{ if(_autoSyncDirty) serverSave(true); },5000);
-}
-// Autoguardado periódico: fallback cada 30 segundos si el debounce falla
-function startAutoSync(){
-  setInterval(()=>{ if(_autoSyncDirty) serverSave(true); },30000);
-}
-
-async function serverLoad(){
-  const btn=document.getElementById('btn-cloud-load');
-  btn.disabled=true; btn.innerHTML='<i class="ti ti-loader-2 ti-spin" style="font-size:12px"></i>';
-  try{
-    const {data}=await ghLoad();
-    if(!data){toast('ℹ No hay datos guardados aún');btn.disabled=false;btn.innerHTML='<i class="ti ti-cloud-download" style="font-size:12px"></i> <span class="nav-sync-lbl">Cargar</span>';return;}
-    if(data.localStorage) Object.entries(data.localStorage).forEach(([k,v])=>localStorage.setItem(k,v));
-    if(data.photos){
-      for(const [num,url] of Object.entries(data.photos)) await savePhotoIDB(parseInt(num),url);
-      invalidatePhotoCache();
-    }
-    renderInicio(); await renderPlantel(); renderLog('all'); renderCal();
-    btn.className='nav-btn sync-ok';
-    btn.innerHTML='<i class="ti ti-cloud-check" style="font-size:12px"></i> <span class="nav-sync-lbl">Cargado</span>';
-    toast('☁️ Datos actualizados');
-    setTimeout(()=>{btn.className='nav-btn';btn.innerHTML='<i class="ti ti-cloud-download" style="font-size:12px"></i> <span class="nav-sync-lbl">Cargar</span>';btn.disabled=false;},3000);
-  }catch(e){
-    btn.className='nav-btn sync-err';
-    btn.innerHTML='<i class="ti ti-cloud-x" style="font-size:12px"></i>';
-    toast('⚠ Error al cargar');
-    setTimeout(()=>{btn.className='nav-btn';btn.innerHTML='<i class="ti ti-cloud-download" style="font-size:12px"></i> <span class="nav-sync-lbl">Cargar</span>';btn.disabled=false;},3000);
-  }
-}
-
-// Auto-carga desde GitHub al abrir (funciona desde file:// y Railway)
-async function tryAutoLoad(){
-  try{
-    const {data}=await ghLoad();
-    if(!data) return;
-    if(data.localStorage) Object.entries(data.localStorage).forEach(([k,v])=>localStorage.setItem(k,v));
-    if(data.photos){
-      for(const [num,url] of Object.entries(data.photos)) await savePhotoIDB(parseInt(num),url);
-      invalidatePhotoCache();
-    }
-  }catch(e){/* silencioso */}
-}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GENERADOR DE LINKS
@@ -31844,7 +31731,6 @@ function _revisarResolucionesModal(){
   // Limpieza: 'auf4_photos' es de una versión vieja (las fotos ahora viven en IndexedDB)
   // y puede ocupar varios MB de localStorage, provocando QuotaExceededError al guardar otros datos.
   if(localStorage.getItem('auf4_photos'))localStorage.removeItem('auf4_photos');
-  startAutoSync();
   // Auto-sync partidos ya jugados: carga XI, incidencias, ratings y actualiza stats/badges
   (async()=>{
     const PIZ_TO_FIX=Object.fromEntries(Object.entries(FIX_TO_PIZ).map(([f,p])=>[p,f]));
@@ -31917,7 +31803,7 @@ function _revisarResolucionesModal(){
         if(a.noParts&&a.tipo==='oblig'){a.tipo='team';changed=true;}
       });
     });
-    if(changed){stor.set(KDayActs,acts);_autoSyncDirty=true;}
+    if(changed){stor.set(KDayActs,acts);}
   })();
   // Migración: el 15/6 se insertó un nuevo evento en la posición 3 (11:15, reunión FIFA),
   // desplazando +1 los índices de los eventos siguientes ese día. Reubicamos los overrides
@@ -32125,8 +32011,8 @@ function _revisarResolucionesModal(){
       localStorage.setItem('auf4_fix_lun9_posiciones_v1','1');
     }
   }catch(_){}
-  // Orden: GitHub base → Supabase overlay (per-key más reciente gana sobre bulk de GitHub)
-  await tryAutoLoad();
+  // Los datos vienen solo de Supabase. El guardado viejo en GitHub (data/state.json) se apagó el 1/12/2026:
+  // estaba muerto desde el 1/7/2026 (el archivo pasó de 1 MB) y solo generaba tráfico y riesgo de pisar con datos de julio.
   await cloudPull();
   setTimeout(()=>{ try{ _gcalJuvSyncAll(); }catch(_){} },10000); // convocatorias juveniles con días y hora → Calendar
   // Limpieza: borra KEvP de 2026-06-18_13 (slot viejo de s4, ahora es DT — Olivera no debe aparecer ahí)
@@ -32145,7 +32031,7 @@ function _revisarResolucionesModal(){
     });
     // Limpiar reagendados desde Jun 25 idx 0/1 (Descanso/Entrenamiento MD-1 ocultos por error)
     ['2026-06-25_0','2026-06-25_1'].forEach(k=>{if(resch[k]){delete resch[k];changed=true;}});
-    if(changed){localStorage.setItem(KEvResch,JSON.stringify(resch));cloudPush(KEvResch,resch);serverSave(true);}
+    if(changed){localStorage.setItem(KEvResch,JSON.stringify(resch));cloudPush(KEvResch,resch);}
   })();
   // Limpiar evHidden para Descanso/Entrenamiento MD-1 ESP (Jun 25 idx 0 y 1)
   (()=>{
@@ -52357,8 +52243,6 @@ async function exportarFotosIDB(){
   <button class="mob-more-item" onclick="_mobCloseMore();showSection('estructura')"><i class="ti ti-sitemap"></i>Estructura AUF</button>
   <button class="mob-more-item" onclick="_mobCloseMore();showSection('planificador')"><i class="ti ti-clipboard-list"></i>Planificador</button>
   <div style="height:1px;background:rgba(255,255,255,.08);margin:4px 0"></div>
-  <button class="mob-more-item" onclick="_mobCloseMore();serverLoad()"><i class="ti ti-cloud-download"></i>Cargar datos</button>
-  <button class="mob-more-item" onclick="_mobCloseMore();serverSave()"><i class="ti ti-cloud-upload"></i>Guardar datos</button>
   <button class="mob-more-item" onclick="_mobCloseMore();window._btnSubirFotos()"><i class="ti ti-photo-up"></i>Subir fotos</button>
   <button class="mob-more-item" onclick="_mobCloseMore();exportData()"><i class="ti ti-download"></i>Backup local</button>
 </div>
