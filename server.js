@@ -10,13 +10,37 @@ const app = express();
 // CORS
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-AUF-Session');
   if (req.method === 'OPTIONS') { res.sendStatus(200); return; }
   next();
 });
 
 app.use(express.json({ limit: '50mb' }));
+
+// ── Escritura protegida (ver auth.js) ─────────────────────────────────────────
+const auth = require('./auth');
+app.use(auth.middleware(() => auth.config()));
+app.get('/api/auth/estado', (req, res) => {
+  const cfg = auth.config();
+  const s = auth.verificar(cfg.secret, req.get('X-AUF-Session'));
+  res.json({ enforce: cfg.enforce, sesion: s ? { rol: s.r, exp: s.exp } : null });
+});
+app.post('/api/auth', async (req, res) => {
+  const cfg = auth.config();
+  if (!cfg.enforce) return res.json({ ok: true, session: null, rol: 'abierto' });
+  try {
+    const r = await auth.login(cfg, req.body, async () => {
+      const raw = await sbRequest('GET', '/rest/v1/sync_data?key=eq.auf4_links&select=value');
+      const rows = JSON.parse(raw || '[]');
+      return rows[0] ? JSON.parse(rows[0].value) : [];
+    });
+    if (r.error) return res.status(401).json({ ok: false, error: r.error });
+    res.json({ ok: true, ...r });
+  } catch (e) {
+    res.status(502).json({ ok: false, error: 'No se pudo verificar: ' + e.message });
+  }
+});
 
 // ── Acceso restringido via /r — setea cookies y redirige a / ──────────────────
 // El path /r nunca está cacheado, el servidor siempre lo procesa.
@@ -1419,19 +1443,22 @@ app.get('/api/descenso-uy', async (req, res) => {
 // al leer, así que esto no le agrega peso a la app ni se ve en ningún lado.
 const SB_URL = 'https://wsiudiexcodrhyejevco.supabase.co';
 const SB_ANON_KEY = 'sb_publishable_GaiAMaH49DGCJgzDOTKHSQ_42jKWXNq';
+// Clave secreta de Supabase (service_role / sb_secret_…): la usa SOLO el servidor para escribir cuando la clave
+// pública pase a ser de solo lectura. Sin ella, sigue usando la pública (modo transición).
+const SB_WRITE_KEY = process.env.SUPABASE_SERVICE_KEY || SB_ANON_KEY;
 const BACKUP_PREFIX = '_syncbackup_';
 const BACKUP_INTERVAL_MS = 30 * 60 * 1000; // cada 30 min
 const BACKUP_KEEP = 240; // ~5 días guardando cada 30 min
 
-function sbRequest(method, urlPath, body) {
+function sbRequest(method, urlPath, body, extraPrefer) {
   return new Promise((resolve, reject) => {
     const url = new URL(SB_URL + urlPath);
     const payload = body != null ? JSON.stringify(body) : null;
     const headers = {
-      'apikey': SB_ANON_KEY,
-      'Authorization': `Bearer ${SB_ANON_KEY}`,
+      'apikey': SB_WRITE_KEY,
+      'Authorization': `Bearer ${SB_WRITE_KEY}`,
       'Content-Type': 'application/json',
-      'Prefer': 'return=minimal',
+      'Prefer': extraPrefer ? 'return=minimal,' + extraPrefer : 'return=minimal',
     };
     if (payload) headers['Content-Length'] = Buffer.byteLength(payload);
     const req = https.request(url, { method, headers }, (r) => {
@@ -1480,8 +1507,44 @@ setInterval(runSyncDataBackup, BACKUP_INTERVAL_MS);
 
 // ── Sincronización con FIFA desde el servidor (25/11/2026): completa los partidos de Uruguay sin depender de una pestaña abierta (ver fifa-sync.js).
 // Va en try/catch: si algo falla al cargar el módulo, el resto del servidor sigue igual.
-try { require('./fifa-sync').start({ sbUrl: SB_URL, sbKey: SB_ANON_KEY }); }
+try { require('./fifa-sync').start({ sbUrl: SB_URL, sbKey: SB_WRITE_KEY }); }
 catch (e) { console.warn('[fifa-sync] no se pudo iniciar:', e.message); }
+
+// ── Escrituras a Supabase desde la app, vía servidor (con sesión; ver auth.js) ──
+// La app ya no escribe directo con la clave pública: manda acá y el servidor escribe con la secreta.
+app.post('/api/sb/sync', async (req, res) => {
+  try {
+    const { key, value } = req.body || {};
+    if (typeof key !== 'string' || !key || key.length > 200 || typeof value !== 'string') return res.status(400).json({ ok: false, error: 'key/value inválidos' });
+    if (key.startsWith(BACKUP_PREFIX)) return res.status(403).json({ ok: false, error: 'clave reservada' });
+    // Los links (quién entra a qué) solo los toca el dueño
+    if (key === 'auf4_links' && req.aufSession && req.aufSession.r !== 'owner') return res.status(403).json({ ok: false, error: 'Solo el dueño puede cambiar los links' });
+    await sbRequest('POST', '/rest/v1/sync_data?on_conflict=key', [{ key, value, updated_at: new Date().toISOString() }], 'resolution=merge-duplicates');
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(502).json({ ok: false, error: e.message });
+  }
+});
+app.post('/api/sb/photo', async (req, res) => {
+  try {
+    const { path: objPath, dataUrl } = req.body || {};
+    const m = String(dataUrl || '').match(/^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i);
+    if (!objPath || typeof objPath !== 'string' || objPath.length > 300 || /\.\.|^\//.test(objPath) || !m) return res.status(400).json({ ok: false, error: 'foto inválida' });
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 15 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'foto muy pesada' });
+    await new Promise((resolve, reject) => {
+      const url = new URL(`${SB_URL}/storage/v1/object/auf-fotos/${objPath.split('/').map(encodeURIComponent).join('/')}`);
+      const r = https.request(url, { method: 'POST', headers: { apikey: SB_WRITE_KEY, Authorization: 'Bearer ' + SB_WRITE_KEY, 'Content-Type': m[1], 'x-upsert': 'true', 'Content-Length': buf.length } }, (rr) => {
+        let d = ''; rr.on('data', c => d += c);
+        rr.on('end', () => rr.statusCode >= 400 ? reject(new Error('Storage ' + rr.statusCode + ': ' + d.slice(0, 200))) : resolve());
+      });
+      r.on('error', reject); r.end(buf);
+    });
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(502).json({ ok: false, error: e.message });
+  }
+});
 
 // ── Google Calendar (sincronización automática de atenciones) ─────────────
 // Cuenta de servicio de Google Cloud (sin OAuth de usuario) — autenticación
