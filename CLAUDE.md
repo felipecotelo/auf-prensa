@@ -4,14 +4,18 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 
 ## Cómo trabajar en el repo
 - Siempre `git pull` antes de editar (puede haber cambios de otras sesiones).
-- Push a `main` autorizado sin preguntar. Commits con la línea final `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>` (o el modelo que corresponda).
+- **Cómo se publica (regla única para todas las sesiones, locales o del proyecto, 01/12/2026):**
+  - Ajustes chicos (un texto, un color, un dato, una marca en una ficha) → directo a `main`, sin preguntar.
+  - Cambios grandes (pantalla o sección nueva, lógica de recordatorios, sincronización con FIFA u otras fuentes, seguridad, cambios masivos de datos) → rama + PR que mergea Felipe.
+  - Ante la duda, PR. Commits con la línea final `Co-Authored-By:` del modelo que corresponda.
 - **Nunca `git add -A`** ni `git add public`: un add masivo borró 321 fotos y escudos de producción. Agregar archivos concretos (`git add public/index.html`) y mirar `--stat` antes de pushear.
 - Código: casi todo en `public/index.html` (JS/CSS/datos en un solo archivo), más `server.js` y `fifa-sync.js`.
 - Al insertar CSS con scripts Python, ojo con las llaves dobles `{{ }}` en strings que no son f-string: rompieron toda la hoja de estilos una vez. Revisar CSS además de JS.
 - Probar en local antes de pushear: `python3 -m http.server 3012 --directory public` y abrir `localhost:3012/index.html`. Todo cambio visual se mira renderizado (captura), no alcanza con «se ve bien por el código».
 
 ## Datos (Supabase `sync_data`)
-- La app sincroniza claves `auf4_*` en Supabase (`sync_data`, `key`/`value` como string JSON). La clave pública está en `server.js` (`SB_ANON_KEY`).
+- La app sincroniza claves `auf4_*` en Supabase (`sync_data`, `key`/`value` como string JSON).
+- Escritura: mientras la protección de escritura no esté activa (sin `OWNER_KEY` en Railway), se puede escribir con la clave pública de `server.js` (`SB_ANON_KEY`). **Cuando esté activa, la clave pública ya no escribe:** todo pasa por el servidor (`/api/sb/sync` con la sesión del dueño). Ver `docs/seguridad-escritura.md`. Las claves secretas (`SUPABASE_SERVICE_KEY`, `AUTH_SECRET`, `OWNER_KEY`) viven solo en Railway: nunca en el repo ni en el chat.
 - **Antes de escribir a mano: respaldo** de la clave en `backups/` y, después, comparar lo que quedó en el servidor con lo esperado.
 - Escribir con `curl` POST `?on_conflict=key` + `Prefer: resolution=merge-duplicates`, usando un archivo temporal **único** creado y borrado en el mismo comando. Nunca reutilizar un temporal genérico (un POST viejo pisó `auf4_recordatorios`).
 - En arrays sincronizados (recordatorios, etc.) **nunca quitar ítems por id**: solo agregar, marcar o hacer ajustes; si no, las pestañas abiertas entran en conflicto.
