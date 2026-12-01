@@ -7538,7 +7538,7 @@ async function cloudPush(key,value,opts){
             }
             if(missingCount>0){
               console.warn(`cloudPush bloqueado para "${key}": el servidor tiene ${missingCount} ítem(s) que este guardado no incluye.`);
-              _setSyncStatus('error');
+              _setSyncStatus('error'); _marcarPushError();
               _syncConflictAlert(key, value.length, serverVal.length);
               return;
             }
@@ -7588,7 +7588,7 @@ async function cloudPush(key,value,opts){
             }
             if(missingKeys.length>0){
               console.warn(`cloudPush bloqueado para "${key}": el servidor tiene ${missingKeys.length} clave(s) que este guardado no incluye.`, missingKeys);
-              _setSyncStatus('error');
+              _setSyncStatus('error'); _marcarPushError();
               _syncConflictAlert(key, Object.keys(value).length, Object.keys(serverVal).length);
               return;
             }
@@ -7601,7 +7601,7 @@ async function cloudPush(key,value,opts){
     else if(value && typeof value==='object') _snapshotObject(key,value);
     _syncConflictResolved(key);
     _setSyncStatus('ok');
-  }catch(e){_setSyncStatus('error');console.warn('cloudPush error',e);}
+  }catch(e){_setSyncStatus('error');_marcarPushError();console.warn('cloudPush error',e);}
 }
 
 // Dos guardados seguidos de la MISMA key (ej: agregar una atención y, segundos
@@ -7680,15 +7680,33 @@ function _safeLocalOverwrite(key,newValueStr){
     return true;
   }catch(e){ localStorage.setItem(key,newValueStr); return true; }
 }
+// Carga al abrir (1/12/2026): antes bajaba la base ENTERA en cada apertura y cada F5. Ahora, si esta
+// pestaña ya hizo una carga completa en las últimas 12 h y no le falló ningún guardado, baja solo las
+// filas cambiadas desde la última vez (con 10 min de margen). Cada 12 h, o si algún guardado falló o
+// quedó frenado, vuelve a la carga completa de siempre. Las marcas viven en localStorage con prefijo
+// «_bc_» (no «auf4_»), así no se sincronizan ni entran en el Backup.
+const _PULL_MARCA='_bc_pull_marca', _PULL_FULL='_bc_pull_full', _PUSH_ERR='_bc_push_error';
+function _marcarPushError(){ try{ localStorage.setItem(_PUSH_ERR,'1'); }catch(_){} }
 async function cloudPull(){
   try{
     _setSyncStatus('syncing');
+    let desde=null;
+    try{
+      const m=Date.parse(localStorage.getItem(_PULL_MARCA)||''), f=+localStorage.getItem(_PULL_FULL)||0;
+      if(m && f && Date.now()-f < 12*3600*1000 && !localStorage.getItem(_PUSH_ERR)) desde=new Date(m-10*60*1000).toISOString();
+    }catch(_){}
     // "_syncbackup_*" son snapshots automáticos server-side (ver server.js) — no son
     // datos de la app, no hace falta bajarlos a cada pestaña ni guardarlos en localStorage.
-    const {data,error}=await _sb.from('sync_data').select('key,value').not('key','like','_syncbackup_%');
+    let q=_sb.from('sync_data').select('key,value,updated_at').not('key','like','_syncbackup_%');
+    if(desde) q=q.gt('updated_at',desde);
+    const {data,error}=await q;
     if(error)throw error;
+    let marca=Date.parse(localStorage.getItem(_PULL_MARCA)||'')||0;
+    const bajadas=new Set();
     if(data&&data.length){
       data.forEach(row=>{
+        bajadas.add(row.key);
+        const t=Date.parse(row.updated_at||''); if(t>marca) marca=t;
         if(!_SKIP_SYNC.has(row.key)&&row.value!=null){
           try{
             if(_safeLocalOverwrite(row.key,row.value)){
@@ -7700,6 +7718,20 @@ async function cloudPull(){
         }
       });
     }
+    if(desde){
+      // Lo que no cambió en el servidor ya está igual en esta pestaña: se toma la copia de referencia de acá
+      // (la que antes salía de la carga completa), para que los guardados sigan comparando igual que siempre.
+      for(let i=0;i<localStorage.length;i++){
+        const k=localStorage.key(i);
+        if(!k||!k.startsWith('auf4_')||bajadas.has(k)||_SKIP_SYNC.has(k)) continue;
+        try{ const p=JSON.parse(localStorage.getItem(k)); if(Array.isArray(p)) _snapshotArray(k,p); else if(p&&typeof p==='object') _snapshotObject(k,p); }catch(_){}
+      }
+    }
+    try{
+      if(marca) localStorage.setItem(_PULL_MARCA,new Date(marca).toISOString());
+      if(!desde){ localStorage.setItem(_PULL_FULL,String(Date.now())); localStorage.removeItem(_PUSH_ERR); }
+    }catch(_){}
+    console.info(`cloudPull ${desde?'incremental':'completo'}: ${data?data.length:0} fila(s)`);
     _setSyncStatus('ok');
     return true;
   }catch(e){_setSyncStatus('error');console.warn('cloudPull error',e);return false;}
@@ -30609,225 +30641,13 @@ const API_BASE  = 'https://baseceleste.up.railway.app';
 // ═══════════════════════════════════════════════════════════════════════════
 // AUTO-SYNC ESPN — alineación y participación automáticas
 // ═══════════════════════════════════════════════════════════════════════════
-let _autoSyncInterval = null;
-let _lastSyncedEvent  = null;
-
+// (1/12/2026) Se sacó el auto-sync con ESPN del Mundial 2026: Uruguay quedó eliminado y ya no hacía nada.
 const ESPN_MATCH_DATES = {
   'uru-ksa': '20260615',
   'uru-cpv': '20260621',
   'uru-esp': '20260626',
 };
 
-async function autoSyncCheck(){
-  // Uruguay eliminado — no tocar sus partidos
-  if(getCm2026Closed()) return;
-  for(const [matchId, date] of Object.entries(ESPN_MATCH_DATES)){
-    try{
-      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world/scoreboard?dates=${date}`);
-      const data = await res.json();
-      const event = (data.events||[]).find(e=>{
-        const comps = e.competitions?.[0]?.competitors||[];
-        return comps.some(c=>c.team?.displayName?.toLowerCase().includes('uruguay'));
-      });
-      if(!event) continue;
-
-      const comp    = event.competitions?.[0]||{};
-      const status  = comp.status?.type?.name||'';
-      const clock   = comp.status?.displayClock||'';
-      const eventId = event.id;
-
-      // Estados a monitorear: pre-partido con lineups, en vivo, terminado
-      const isLive     = status==='STATUS_IN_PROGRESS';
-      const isFinished = status==='STATUS_FULL_TIME'||status==='STATUS_FINAL';
-      const isPreMatch = status==='STATUS_SCHEDULED';
-
-      if(!isLive && !isFinished && !isPreMatch) continue;
-
-      // Verificar si ya hay alineación publicada (incluso antes del partido)
-      const summary = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world/summary?event=${eventId}`).then(r=>r.json());
-      const uru = (summary.rosters||[]).find(r=>r.team?.displayName?.toLowerCase().includes('uruguay'));
-      const hasLineup = uru?.roster?.some(e=>e.starter);
-
-      if(!hasLineup) continue; // ESPN aún no publicó la alineación
-
-      // Sincronizar si hay algo nuevo
-      const syncKey = `${eventId}-${isFinished?'final':isLive?clock:'pre'}`;
-      if(_lastSyncedEvent===syncKey) continue;
-
-      // Lineup: solo si NO está cerrado con oficial Y no hay starters manuales
-      if(!isMatchLocked(matchId)){
-        const existingStarters=Object.values(getLineup()[matchId]?.starters||{}).filter(Boolean);
-        if(!existingStarters.length) await syncLineupSilent(matchId, eventId, summary);
-      }
-      // Eventos (goles, tarjetas, subs): siempre se sincronizan salvo que esté bloqueado con FIFA_OFFICIAL
-      if(!isMatchLocked(matchId)||!FIFA_OFFICIAL_EVENTS[matchId]) await syncIncidentsSilent(matchId, summary);
-      _lastSyncedEvent = syncKey;
-
-      // Marcador si hay goles
-      const uruComp = (comp.competitors||[]).find(c=>c.team?.displayName?.toLowerCase().includes('uruguay'));
-      const rivComp = (comp.competitors||[]).find(c=>!c.team?.displayName?.toLowerCase().includes('uruguay'));
-      if(uruComp?.score!=null) updateFixtureScore(matchId, uruComp.score, rivComp?.score||0);
-
-      showMatchStatus(matchId, status, clock);
-
-      if(isLive){
-        if(!_autoSyncInterval){
-          _autoSyncInterval = setInterval(autoSyncCheck, 120000);
-          showSyncBadge('⚽ En vivo — actualizando cada 2 min');
-        }
-      } else if(isFinished){
-        if(_autoSyncInterval){ clearInterval(_autoSyncInterval); _autoSyncInterval=null; }
-        showSyncBadge('✓ Partido finalizado — datos oficiales');
-      } else {
-        // Pre-partido con alineación publicada — polling cada 5 min por si hay cambios
-        if(!_autoSyncInterval){
-          _autoSyncInterval = setInterval(autoSyncCheck, 300000);
-          showSyncBadge('📋 Alineación oficial publicada — 1h antes del partido');
-        }
-      }
-      return;
-    }catch(e){ /* silencioso */ }
-  }
-}
-
-async function syncLineupSilent(matchId, eventId, data){
-  try{
-    if(!data) data = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world/summary?event=${eventId}`).then(r=>r.json());
-    const uru  = (data.rosters||[]).find(r=>r.team?.displayName?.toLowerCase().includes('uruguay'));
-    if(!uru?.roster?.length) return;
-
-    const nameMap = buildNameMap();
-    const all = getLineup();
-    if(!all[matchId]) all[matchId]={};
-    const form = all[matchId].formation||'4-3-3';
-    const slots = FORMATIONS[form];
-    const st={};
-    const byPos={POR:[],DEF:[],MED:[],DEL:[]};
-
-    uru.roster.filter(e=>e.starter).forEach(e=>{
-      const name=e.athlete?.displayName||'';
-      const num=nameMap[normName(name)]||nameMap[normName(name.split(' ').pop())];
-      if(!num)return;
-      const p=PLAYERS.find(x=>x.n===num);
-      if(p)byPos[p.pos].push(num);
-    });
-
-    const cnt={POR:0,DEF:0,MED:0,DEL:0};
-    slots.forEach(slot=>{
-      const arr=byPos[slot.pos]||[];
-      const i=cnt[slot.pos]||0;
-      if(arr[i]){st[slot.id]=arr[i];cnt[slot.pos]=i+1;}
-    });
-
-    all[matchId].starters=st;
-    setLineup(all);
-
-    // Participación — respeta 'no part' seteado manualmente
-    const espnNums2=new Set();
-    uru.roster.forEach(e=>{
-      const name=e.athlete?.displayName||'';
-      const num=nameMap[normName(name)]||nameMap[normName(name.split(' ').pop())];
-      if(num){espnNums2.add(num);setPartVal(num,matchId,e.starter?'titular':e.subbedIn?'entró':'no entró');}
-    });
-    PLAYERS.forEach(p=>{
-      if(!espnNums2.has(p.n)&&getPartVal(p.n,matchId)!=='no part') setPartVal(p.n,matchId,'no part');
-    });
-
-    // Re-render si el partido activo es este
-    _luPhotos=null;
-    if(curMatch===matchId){ renderLineup(matchId); await renderPlantel(); }
-  }catch(e){ /* silencioso */ }
-}
-
-async function syncIncidentsSilent(matchId, data){
-  try{
-    if(!data) data=await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world/summary?event=${ESPN_EVENTS[matchId]}`).then(r=>r.json());
-    const keyEvents=data.keyEvents||[];
-    const TYPE_MAP={goal:'goal','yellow-card':'card','red-card':'card',substitution:'sub'};
-    const kindOf=t=>t?.startsWith('goal')?'goal':TYPE_MAP[t];
-    const evs=[];
-    keyEvents.forEach(e=>{
-      const kind=kindOf(e.type?.type);
-      if(!kind) return;
-      const min=parseInt(e.clock?.displayValue)||0;
-      const side=e.team?.id===URU_ESPN_ID?'uru':'rival';
-      const parts=e.participants||[];
-      let player='', extra='';
-      if(kind==='goal'){
-        player=parts[0]?.athlete?.displayName||'';
-        if(/own goal/i.test(e.text||'')) player+=' (autogol)';
-        extra=parts[1]?.athlete?.displayName||'';
-      } else if(kind==='card'){
-        player=parts[0]?.athlete?.displayName||'';
-        extra=e.type.type==='red-card'?'r':'y';
-      } else if(kind==='sub'){
-        player=parts[1]?.athlete?.displayName||'';
-        extra=parts[0]?.athlete?.displayName||'';
-      }
-      if(!player) return;
-      evs.push({id:'espn'+e.id,min,type:kind,side,player,extra});
-    });
-    if(!evs.length) return;
-    const all=getMatchEvents();
-    all[matchId]=evs;
-    setMatchEvents(all);
-    // Re-render banco si pizarra activa es este partido
-    if(_pizMatch===matchId){
-      renderBenchPanel(matchId, document.getElementById('piz-bench-col'));
-    }
-    // Re-render incidents en fixture expand si está abierto
-    const fixId=Object.keys(FIX_TO_PIZ).find(k=>FIX_TO_PIZ[k]===matchId);
-    if(fixId){
-      const box=document.getElementById(`fix-expand-${fixId}`);
-      if(box&&box.style.display!=='none'){
-        renderMatchIncidents(fixId, matchId, box.querySelector('.fix-incidents'));
-        renderBenchPanel(matchId, box.querySelector('.fix-bench'));
-      }
-    }
-  }catch(e){ /* silencioso */ }
-}
-
-function updateFixtureScore(matchId, uruScore, rivScore){
-  // Actualizar inputs de score en el fixture si están en el DOM
-  const match = matchId==='uru-ksa'?'m2':matchId==='uru-cpv'?'m5':'m6';
-  const isHome = matchId==='uru-cpv'; // CPV es local en sentido del array
-  // Buscar los inputs del fixture por el id del partido
-  document.querySelectorAll(`.fix-score`).forEach(inp=>{
-    if(inp.dataset.match===matchId){
-      const isUru = inp.dataset.team==='uru';
-      inp.value = isUru ? uruScore : rivScore;
-    }
-  });
-}
-
-function showSyncBadge(msg){
-  let badge=document.getElementById('auto-sync-badge');
-  if(!badge){
-    badge=document.createElement('div');
-    badge.id='auto-sync-badge';
-    badge.style.cssText='position:fixed;top:60px;right:10px;background:var(--nero);color:#fff;font-size:10.5px;font-weight:700;padding:5px 11px;border-radius:8px;z-index:500;border-top:2px solid var(--green);box-shadow:0 2px 12px rgba(0,0,0,.4);transition:opacity .3s';
-    document.body.appendChild(badge);
-  }
-  badge.textContent=msg;
-  badge.style.opacity='1';
-  if(!msg.includes('vivo')) setTimeout(()=>{badge.style.opacity='0';},5000);
-}
-
-function showMatchStatus(matchId, status, clock){
-  const label = status==='STATUS_IN_PROGRESS' ? `⚽ ${clock} — En vivo` : '✓ Final';
-  // Actualizar botón del partido en el selector
-  document.querySelectorAll('.ms-btn').forEach(b=>{
-    if(b.getAttribute('onclick')?.includes(`'${matchId}'`)){
-      if(!b.querySelector('.live-dot')){
-        const dot=document.createElement('span');
-        dot.className='live-dot';
-        dot.style.cssText='display:inline-block;width:7px;height:7px;border-radius:50%;background:#22C55E;margin-left:5px;'+(status==='STATUS_IN_PROGRESS'?'animation:pulse 1s infinite':'');
-        b.appendChild(dot);
-      }
-    }
-  });
-}
-const LS_KEYS = [KL,KC,KD,KP,KPart,KPhoto,KFix,KCalT,KEvN,KEvS,KEvP,KDayClosed,KDayActs,KInj,KEvC,KEvTxt,KEvLink,KEvFifa,KEvFifaOrig,KEvManualAt,KYellow,KEvOblig,KAeroUy,KEvHidden,KGrafica,KStatsOrder,KMvp,KCardTrack,KStatsDelta,KManualDelta,KMatchDelta,KCardSynced,KMatchEvents,KDelegacion,KInfoTexts,KLineup,KEvResch];
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GENERADOR DE LINKS
@@ -32159,27 +31979,6 @@ function _revisarResolucionesModal(){
     // carga es la pantalla en blanco de siempre, no Inicio a medio cambiar.
     document.documentElement.classList.remove('auf-gate');
   }
-  // Auto-sync ESPN al abrir — detecta si hay partido en curso o recién terminado
-  autoSyncCheck();
-  // Verificar cada 5 min aunque no haya partido activo (por si abre la app justo cuando empieza)
-  setInterval(()=>{ if(!_autoSyncInterval) autoSyncCheck(); }, 300000);
-  // Carga forzada de incidentes para partidos pasados sin datos guardados
-  (async()=>{
-    const today=_hoyLocal().replace(/-/g,'');
-    const stored=getMatchEvents();
-    for(const [matchId,date] of Object.entries(ESPN_MATCH_DATES)){
-      if(date>=today) continue; // partido futuro, saltar
-      if(isMatchLocked(matchId)) continue; // cerrado con oficial
-      if(stored[matchId]?.length) continue; // ya hay datos, saltar
-      const eventId=ESPN_EVENTS[matchId];
-      if(!eventId) continue;
-      try{
-        const data=await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world/summary?event=${eventId}`).then(r=>r.json());
-        await syncIncidentsSilent(matchId,data);
-        // NO llamar syncLineupSilent aquí — sobreescribiría el formulario oficial cargado manualmente
-      }catch(e){}
-    }
-  })();
   const undoMsg=sessionStorage.getItem('auf4_undo_toast');
 // ── SUB-20 LISTA LARGA ───────────────────────────────────────────────────────
 const SUB20_LISTA_LARGA = [
