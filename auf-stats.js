@@ -131,7 +131,7 @@ function start(opts) {
       for (const f of fichas) {
         try {
           const r = parseFichaAuf(await getLatin1(`https://www.auf.org.uy/${f.slug}/`));
-          if (r) jug[f.nom] = { slug: f.slug, pj: r.pj, g: r.g, ult: r.ult, leido: new Date().toISOString() };
+          if (r) jug[f.nom] = { slug: f.slug, pj: r.pj, g: r.g, min: r.min, ult: r.ult, leido: new Date().toISOString() };
           else errores.push(f.nom + ': sin estadísticas en la ficha');
         } catch (e) { errores.push(f.nom + ': ' + e.message); }
         await dormir(PAUSA_MS);

@@ -61,6 +61,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - FIFA API (Mundiales juveniles): `api.fifa.com/api/v3/calendar/matches`, `live/football/{comp}/{season}/{stage}/{match}`, `timelines/...`.
 - Transfermarkt: club actual, fechas, lugar de nacimiento (leer «Lugar de nacimiento», no «Nacionalidad»). Bloquea ráfagas: de a uno con pausa.
 - Estadísticas de carrera: se corroboran con auf.org.uy ~48h después; si Felipe confirma un dato de la Pizarra, gana la Pizarra.
+- Control automático (`auf-stats.js`, 01/12/2026): el servidor lee PJ y goles de la Mayor en auf.org.uy 48h después de cada partido de las Fechas FIFA y cada 30 días (`auf4_auf_stats`); la app avisa en Recordatorios si una ficha no coincide. Se corrige la ficha (total de `JUGADORES`) o, si la app tiene razón, se anota en `_STATS_AUF_OK`. Solo compara jugadores con partidos desde 2000.
 
 ## Lo que NO se puede hacer desde la nube
 La app Recordatorios de la Mac, el Chrome de Felipe con sus sesiones (X, Transfermarkt, FotMob), las tareas programadas locales y los archivos de Dropbox viven en su Mac: esas tareas se hacen en una sesión local.
