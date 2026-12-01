@@ -7538,7 +7538,7 @@ async function cloudPush(key,value,opts){
             }
             if(missingCount>0){
               console.warn(`cloudPush bloqueado para "${key}": el servidor tiene ${missingCount} ítem(s) que este guardado no incluye.`);
-              _setSyncStatus('error');
+              _setSyncStatus('error'); _marcarPushError();
               _syncConflictAlert(key, value.length, serverVal.length);
               return;
             }
@@ -7588,7 +7588,7 @@ async function cloudPush(key,value,opts){
             }
             if(missingKeys.length>0){
               console.warn(`cloudPush bloqueado para "${key}": el servidor tiene ${missingKeys.length} clave(s) que este guardado no incluye.`, missingKeys);
-              _setSyncStatus('error');
+              _setSyncStatus('error'); _marcarPushError();
               _syncConflictAlert(key, Object.keys(value).length, Object.keys(serverVal).length);
               return;
             }
@@ -7601,7 +7601,7 @@ async function cloudPush(key,value,opts){
     else if(value && typeof value==='object') _snapshotObject(key,value);
     _syncConflictResolved(key);
     _setSyncStatus('ok');
-  }catch(e){_setSyncStatus('error');console.warn('cloudPush error',e);}
+  }catch(e){_setSyncStatus('error');_marcarPushError();console.warn('cloudPush error',e);}
 }
 
 // Dos guardados seguidos de la MISMA key (ej: agregar una atención y, segundos
@@ -7680,15 +7680,33 @@ function _safeLocalOverwrite(key,newValueStr){
     return true;
   }catch(e){ localStorage.setItem(key,newValueStr); return true; }
 }
+// Carga al abrir (1/12/2026): antes bajaba la base ENTERA en cada apertura y cada F5. Ahora, si esta
+// pestaña ya hizo una carga completa en las últimas 12 h y no le falló ningún guardado, baja solo las
+// filas cambiadas desde la última vez (con 10 min de margen). Cada 12 h, o si algún guardado falló o
+// quedó frenado, vuelve a la carga completa de siempre. Las marcas viven en localStorage con prefijo
+// «_bc_» (no «auf4_»), así no se sincronizan ni entran en el Backup.
+const _PULL_MARCA='_bc_pull_marca', _PULL_FULL='_bc_pull_full', _PUSH_ERR='_bc_push_error';
+function _marcarPushError(){ try{ localStorage.setItem(_PUSH_ERR,'1'); }catch(_){} }
 async function cloudPull(){
   try{
     _setSyncStatus('syncing');
+    let desde=null;
+    try{
+      const m=Date.parse(localStorage.getItem(_PULL_MARCA)||''), f=+localStorage.getItem(_PULL_FULL)||0;
+      if(m && f && Date.now()-f < 12*3600*1000 && !localStorage.getItem(_PUSH_ERR)) desde=new Date(m-10*60*1000).toISOString();
+    }catch(_){}
     // "_syncbackup_*" son snapshots automáticos server-side (ver server.js) — no son
     // datos de la app, no hace falta bajarlos a cada pestaña ni guardarlos en localStorage.
-    const {data,error}=await _sb.from('sync_data').select('key,value').not('key','like','_syncbackup_%');
+    let q=_sb.from('sync_data').select('key,value,updated_at').not('key','like','_syncbackup_%');
+    if(desde) q=q.gt('updated_at',desde);
+    const {data,error}=await q;
     if(error)throw error;
+    let marca=Date.parse(localStorage.getItem(_PULL_MARCA)||'')||0;
+    const bajadas=new Set();
     if(data&&data.length){
       data.forEach(row=>{
+        bajadas.add(row.key);
+        const t=Date.parse(row.updated_at||''); if(t>marca) marca=t;
         if(!_SKIP_SYNC.has(row.key)&&row.value!=null){
           try{
             if(_safeLocalOverwrite(row.key,row.value)){
@@ -7700,6 +7718,20 @@ async function cloudPull(){
         }
       });
     }
+    if(desde){
+      // Lo que no cambió en el servidor ya está igual en esta pestaña: se toma la copia de referencia de acá
+      // (la que antes salía de la carga completa), para que los guardados sigan comparando igual que siempre.
+      for(let i=0;i<localStorage.length;i++){
+        const k=localStorage.key(i);
+        if(!k||!k.startsWith('auf4_')||bajadas.has(k)||_SKIP_SYNC.has(k)) continue;
+        try{ const p=JSON.parse(localStorage.getItem(k)); if(Array.isArray(p)) _snapshotArray(k,p); else if(p&&typeof p==='object') _snapshotObject(k,p); }catch(_){}
+      }
+    }
+    try{
+      if(marca) localStorage.setItem(_PULL_MARCA,new Date(marca).toISOString());
+      if(!desde){ localStorage.setItem(_PULL_FULL,String(Date.now())); localStorage.removeItem(_PUSH_ERR); }
+    }catch(_){}
+    console.info(`cloudPull ${desde?'incremental':'completo'}: ${data?data.length:0} fila(s)`);
     _setSyncStatus('ok');
     return true;
   }catch(e){_setSyncStatus('error');console.warn('cloudPull error',e);return false;}
