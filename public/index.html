@@ -10600,38 +10600,57 @@ function _recFifaChkDerivados(){
 }
 // Control de estadísticas de la Mayor contra auf.org.uy (Felipe, 1/12/2026: «tengo que poder confiar en la web»). El servidor
 // (auf-stats.js) lee las fichas de auf.org.uy 48 h después de cada partido de la Mayor y una vez por mes, y guarda lo publicado en
-// `auf4_auf_stats` ({corrida:{fin,…}, jug:{nombre:{slug,pj,g,min,leido}}}). Acá se compara con lo que muestra la app (total de la ficha,
-// con lo que suma la Pizarra en las Fechas FIFA). No corrige nada: si no coincide, «Revisar estadísticas de X» en Recordatorios.
-// Si el dato de la app está bien (lo confirmó Felipe), se tilda y no vuelve mientras los números sigan siendo esos.
+// `auf4_auf_stats` ({corrida:{fin,…}, jug:{nombre:{slug,pj,g,min,ult,leido}}}). Acá se compara con lo que muestra la app (total de la ficha,
+// con lo que suma la Pizarra en las Fechas FIFA). Solo jugadores con partidos desde 2000: lo anterior está incompleto en auf.org.uy.
+// No corrige nada: si no coincide, un recordatorio «Revisar estadísticas de…» con el detalle en «ver». Si el dato de la app está bien,
+// «está bien» lo da por resuelto (auf4_rec_manual) mientras los números sigan siendo esos.
 function _statsAufDifs(){
   const out=[];
   try{
-    const jug=(stor.get('auf4_auf_stats',{})||{}).jug||{};
+    const jug=(stor.get('auf4_auf_stats',{})||{}).jug||{}, manual=stor.get('auf4_rec_manual',{})||{};
     if(typeof JUGADORES==='undefined'||!Object.keys(jug).length) return out;
     try{ _fifaSepApplyFloor(); _fifaNovApplyFloor(); _fifaMarApplyFloor(); }catch(_){}
     Object.entries(jug).forEach(([nom,o])=>{
-      const t=JUGADORES[nom]&&JUGADORES[nom].total; if(!t||!o||o.pj==null) return;
+      const t=JUGADORES[nom]&&JUGADORES[nom].total; if(!t||!o||o.pj==null||!o.ult||o.ult<'2000-01-01') return;
       const app={pj:t.pj==null?null:+t.pj, g:t.g==null?null:+t.g};
       const dPj=app.pj!==o.pj, dG=o.g!=null&&app.g!=null&&app.g!==o.g;
-      if(dPj||dG) out.push({nom,app,auf:{pj:o.pj,g:o.g},leido:o.leido||''});
+      if(!dPj&&!dG) return;
+      const id='statsauf|'+nom+'|'+app.pj+'-'+app.g+'|'+o.pj+'-'+o.g;
+      out.push({id,nom,app,auf:{pj:o.pj,g:o.g},slug:o.slug,dPj,dG,ok:!!(manual[id]&&manual[id].hecho)});
     });
   }catch(_){}
   return out.sort((a,b)=>a.nom.localeCompare(b.nom,'es'));
 }
+function _statsAufTxt(d){ const p=[]; if(d.dPj) p.push(`${d.app.pj??'—'} PJ en la app · ${d.auf.pj} en AUF`); if(d.dG) p.push(`${d.app.g} goles en la app · ${d.auf.g} en AUF`); return p.join(' · '); }
 function _recStatsAufDerivados(){
-  const out=[];
   try{
-    const manual=stor.get('auf4_rec_manual',{});
-    _statsAufDifs().forEach(d=>{
-      const id='statsauf|'+d.nom+'|'+d.app.pj+'-'+d.app.g+'|'+d.auf.pj+'-'+d.auf.g, mn=manual[id]||{};
-      const p=[];
-      if(d.app.pj!==d.auf.pj) p.push(`${d.app.pj??'—'} PJ en la app · ${d.auf.pj} en auf.org.uy`);
-      if(d.auf.g!=null&&d.app.g!=null&&d.app.g!==d.auf.g) p.push(`${d.app.g} goles en la app · ${d.auf.g} en auf.org.uy`);
-      out.push({id,titulo:'Revisar estadísticas de '+d.nom,detalle:p.join(' · '),vence:TODAY,hora:'00:00',sinHora:true,etiqueta:'Mayor',derivado:true,importante:true,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
-    });
-  }catch(_){}
-  return out;
+    const pend=_statsAufDifs().filter(d=>!d.ok); if(!pend.length) return [];
+    const ape=n=>{ const w=String(n).split(' '); return w.length>1?w.slice(1).join(' '):n; };
+    const titulo=pend.length===1?'Revisar estadísticas de '+pend[0].nom:'Revisar estadísticas de '+pend.length+' jugadores';
+    const detalle=pend.length===1?_statsAufTxt(pend[0]):pend.slice(0,3).map(d=>ape(d.nom)).join(', ')+(pend.length>3?' y '+(pend.length-3)+' más':'')+' · no coinciden con auf.org.uy';
+    // Tildar el recordatorio entero = «está bien» para todas las diferencias de hoy (el id cambia si aparece una nueva).
+    let h=0; pend.map(d=>d.id).join(';').split('').forEach(c=>{ h=(h*31+c.charCodeAt(0))|0; });
+    const id='statsauf|'+(h>>>0).toString(36), mn=(stor.get('auf4_rec_manual',{})||{})[id]||{};
+    return [{id,titulo,detalle,vence:TODAY,hora:'00:00',sinHora:true,etiqueta:'Mayor',derivado:true,importante:true,statsAuf:true,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null}];
+  }catch(_){ return []; }
 }
+window._statsAufModal=function(){
+  const esc=t=>String(t??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const l=_statsAufDifs().filter(d=>!d.ok); if(!l.length){ toast('No quedan diferencias con auf.org.uy'); try{ _rdModalClose(); }catch(_){} return; }
+  const fila=d=>`<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid rgba(255,255,255,.07)"><div style="flex:1;min-width:0"><b style="font-size:13px;color:#F4F7FB">${esc(d.nom)}</b><div style="font-size:11px;color:rgba(239,243,248,.6)">${esc(_statsAufTxt(d))}</div></div>
+    <a href="https://www.auf.org.uy/${esc(d.slug)}/" target="_blank" rel="noopener" class="rd-btn ghost sm" style="text-decoration:none">AUF</a>
+    <button class="rd-btn ghost sm" data-n="${esc(d.nom)}" onclick="_rdModalClose();showJugador(this.dataset.n)">ficha</button>
+    <button class="rd-btn sm" data-id="${esc(d.id)}" onclick="_statsAufOk(this.dataset.id)" title="El dato de la app está bien: no avisar más mientras los números sigan iguales">está bien</button></div>`;
+  _rdModal(`<div class="rd-eye" style="margin-bottom:6px">Estadísticas · Selección Mayor</div>
+    <div class="rd-sub" style="margin-bottom:10px">No coinciden con auf.org.uy (leído ${esc(((stor.get('auf4_auf_stats',{})||{}).corrida||{}).fin?.slice(0,10).split('-').reverse().join('/')||'')}). Corregí la ficha o marcá «está bien» si el dato de la app es el correcto.</div>
+    <div style="max-height:56vh;overflow:auto;padding-right:4px">${l.map(fila).join('')}</div>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px"><button class="rd-btn ghost sm" onclick="_rdModalClose()">Cerrar</button></div>`,{width:600});
+};
+window._statsAufOk=function(id){
+  const m=stor.get('auf4_rec_manual',{})||{}; m[id]={...(m[id]||{}),hecho:true,hechoEn:new Date().toISOString()}; stor.set('auf4_rec_manual',m);
+  window._recCacheTodos=null; try{ _recDockRender(); }catch(_){} try{ if(typeof renderInicio==='function') renderInicio(); }catch(_){}
+  _statsAufModal();
+};
 function _recMd1Derivados(){
   const out=[];
   try{
@@ -11149,6 +11168,7 @@ window._recPosponer=function(id){
 function _recNoAplicaBtn(r,hecho){
   if(r.pkgRival&&!hecho){ const rv=String(r.pkgRival).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); const b=(t,fn,c)=>`<button data-r="${rv}" data-i="${r.pkgId}" onclick="event.stopPropagation();${fn}(this.dataset.r,this.dataset.i)" style="border:1px solid ${c};background:none;color:${c};cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 12px;white-space:nowrap">${t}</button>`; if(r.pkgHecho){ const bh=(t,rs,c)=>`<button data-r="${rv}" data-i="${r.pkgId}" onclick="event.stopPropagation();_pkgHecho(this.dataset.r,this.dataset.i,'${rs}')" style="border:1px solid ${c};background:none;color:${c};cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 12px;white-space:nowrap">${t}</button>`; return `<span style="display:inline-flex;gap:5px">${bh('Sí, se hizo','si','#16A34A')}${bh('No se hizo','no','#DC2626')}</span>`; } return `<span style="display:inline-flex;gap:5px">${b('Sí','_pkgSi','#0EA5E9')}${b('No','_pkgNo','#64748B')}</span>`; }
   if(r.idaFecha&&!hecho){ const b=(t,m,pg)=>`<button onclick="event.stopPropagation();_idaResp('${r.idaFecha}','${m}','${pg}')" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap">${t}</button>`; return `<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${b('Mi auto','propio','')}${b('Otro auto · AUF','otro','AUF')}${b('Otro auto','otro','')}</span>`; }
+  if(r.statsAuf&&!hecho) return `<button onclick="event.stopPropagation();_statsAufModal()" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">ver</button>`;
   if(r.fnacCat&&!hecho) return `<button data-n="${String(r.fnacCat)}" onclick="_fnacModal(this.dataset.n)" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">cargar</button>`;
   if(r.clubRaw&&!hecho) return `<button data-n="${String(r.clubRaw).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="_clubResolverModal(this.dataset.n)" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">resolver</button>`;
   if(r.nomPend&&!hecho) return `<button data-n="${String(r.nomPend).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="_nombreResolverModal(this.dataset.n)" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">resolver</button>`;

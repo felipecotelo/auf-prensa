@@ -72,7 +72,9 @@ function parseFichaAuf(html) {
   const num = lbl => { const m = seg.match(new RegExp('<strong[^>]*>\\s*([\\d.]+)\\s*</strong>\\s*<p[^>]*>\\s*' + lbl + '\\s*</p>', 'i')); return m ? parseInt(m[1].replace(/\./g, ''), 10) : null; };
   const pj = num('Partidos?');
   if (pj == null) return null;
-  return { pj, g: num('Gol(?:es)?'), min: num('Minutos?') };
+  // Último partido con la Mayor (dd/mm/aaaa → aaaa-mm-dd): la app solo compara jugadores con partidos desde 2000 (lo anterior está incompleto en auf.org.uy).
+  const u = s.slice(Math.max(0, i - 4000), i + 8000).match(/ltimo Partido\s*<\/p>\s*<span[^>]*>\s*(\d{2})\/(\d{2})\/(\d{4})/i);
+  return { pj, g: num('Gol(?:es)?'), min: num('Minutos?'), ult: u ? u[3] + '-' + u[2] + '-' + u[1] : null };
 }
 
 // ── Red y programación ──────────────────────────────────────────────────────
@@ -129,7 +131,7 @@ function start(opts) {
       for (const f of fichas) {
         try {
           const r = parseFichaAuf(await getLatin1(`https://www.auf.org.uy/${f.slug}/`));
-          if (r) jug[f.nom] = { slug: f.slug, pj: r.pj, g: r.g, leido: new Date().toISOString() };
+          if (r) jug[f.nom] = { slug: f.slug, pj: r.pj, g: r.g, ult: r.ult, leido: new Date().toISOString() };
           else errores.push(f.nom + ': sin estadísticas en la ficha');
         } catch (e) { errores.push(f.nom + ': ' + e.message); }
         await dormir(PAUSA_MS);
