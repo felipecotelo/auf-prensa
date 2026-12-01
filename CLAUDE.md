@@ -66,3 +66,9 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 
 ## Lo que NO se puede hacer desde la nube
 La app Recordatorios de la Mac, el Chrome de Felipe con sus sesiones (X, Transfermarkt, FotMob), las tareas programadas locales y los archivos de Dropbox viven en su Mac: esas tareas se hacen en una sesión local.
+
+## Agregados de Felipe
+- Tono: español rioplatense, corto y directo.
+- Nunca decir «la nueva piel» para camisetas o indumentaria.
+- Precisión total al vincular escudos con clubes.
+- Cada regla nueva que se fije con Felipe se agrega también a este CLAUDE.md.
