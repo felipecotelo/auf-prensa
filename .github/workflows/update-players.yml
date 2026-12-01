@@ -1,36 +1,49 @@
-name: Actualizar clubes desde Transfermarkt
+name: Revisar Transfermarkt
+
+# Antes: scraping directo a Transfermarkt desde GitHub y reescritura automática de index.html.
+# Fallaba con los 737 jugadores en cada corrida y figuraba en verde (nunca hizo un commit).
+# Ahora: consulta vía el servidor de Railway (/api/tm/:id, el mismo que usa la app), NO toca index.html
+# y deja un informe en el resumen de la corrida. Si falla más de la mitad, la corrida queda en rojo.
 
 on:
   schedule:
-    - cron: '0 8,14,20 * * *'   # 8am, 2pm, 8pm UTC
-  workflow_dispatch:              # disparo manual desde GitHub
+    - cron: '0 10 * * 1'          # lunes 7:00 de Montevideo: informe de clubes
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'Qué revisar'
+        type: choice
+        options: [doble-nac, clubes]
+        default: doble-nac
+      buscar:
+        description: 'doble-nac: buscar por nombre a los juveniles sin tmId (solo acepta si coincide la fecha de nacimiento)'
+        type: boolean
+        default: true
 
 jobs:
-  update:
+  revisar:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
+          node-version: '20'
 
-      - uses: actions/setup-python@v5
+      - name: Revisar contra Transfermarkt
+        env:
+          MODO: ${{ inputs.modo || 'clubes' }}
+          BUSCAR: ${{ inputs.buscar && '--buscar' || '' }}
+        run: node scripts/revisar_tm.js "$MODO" $BUSCAR --salida informe.md
+
+      - name: Informe en el resumen de la corrida
+        if: always()
+        run: '[ -f informe.md ] && cat informe.md >> "$GITHUB_STEP_SUMMARY" || true'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          python-version: '3.11'
-
-      - name: Instalar dependencias
-        run: pip install requests beautifulsoup4
-
-      - name: Actualizar datos de jugadores
-        run: python scripts/update_players.py
-
-      - name: Commit y push si hubo cambios
-        run: |
-          git config user.name "auf-prensa-bot"
-          git config user.email "bot@auf-prensa.app"
-          if git diff --quiet; then
-            echo "Sin cambios."
-          else
-            git add public/index.html
-            git commit -m "🤖 Auto-update: clubes actualizados desde Transfermarkt"
-            git push
-          fi
+          name: informe-transfermarkt
+          path: informe.md
+          if-no-files-found: ignore

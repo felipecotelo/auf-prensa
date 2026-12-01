@@ -595,12 +595,19 @@ function parseTmProfile(html) {
   const dob = html.match(/itemprop="birthDate"[^>]*>\s*(\d{2})\/(\d{2})\/(\d{4})/);
   const pos = (html.match(/Posición:\s*<span[^>]*>\s*([^<]+?)\s*</) || [])[1] || null;
   const nom = (html.match(/<title>([^<]+?) - Perfil/) || [])[1] || null;
+  // Lugar de nacimiento (ciudad + bandera del país) y nacionalidades: sirven para revisar la doble nacionalidad (scripts/revisar_tm.js).
+  const bpM = html.match(/Lugar de nac\.:[\s\S]{0,600}?itemprop="birthPlace"[^>]*>([\s\S]*?)<\/span>/);
+  const bpPais = bpM ? ((bpM[0].match(/<img[^>]*title="([^"]+)"/) || [])[1] || null) : null;
+  const natSpan = (html.match(/itemprop="nationality"[^>]*>([\s\S]*?)<\/span>/) || [])[1] || '';
   return {
     name: nom,
     club: { name: retired ? 'Retirado' : (clubTitle || clubTxt || null) },
     retired,
     dateOfBirth: dob ? `${dob[3]}-${dob[2]}-${dob[1]}` : null,
     position: pos,
+    birthPlace: bpM ? txt(bpM[1]) || null : null,
+    birthCountry: bpPais,
+    nationalities: [...new Set([...natSpan.matchAll(/title="([^"]+)"/g)].map(x => x[1]))],
   };
 }
 // Búsqueda de jugadores en Transfermarkt: devuelve hasta 5 candidatos con fecha de nacimiento, club, posición y nacionalidad
