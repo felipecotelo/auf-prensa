@@ -7,6 +7,11 @@ const { loadCalendarDays } = require('./calendar-data');
 
 const app = express();
 
+// Compresión (1/12/2026): la página pesa ~4 MB y viajaba sin comprimir en cada apertura;
+// comprimida baja a ~1 MB. Si el paquete no estuviera instalado, el servidor sigue igual.
+try { app.use(require('compression')()); }
+catch (e) { console.warn('[compression] no disponible:', e.message); }
+
 // CORS
 app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
