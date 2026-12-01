@@ -4,11 +4,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 
 ## Cómo trabajar en el repo
 - Siempre `git pull` antes de editar (puede haber cambios de otras sesiones).
-- **Cómo se publica (regla única para todas las sesiones, locales o del proyecto, 01/12/2026):**
-  - Ajustes chicos (un texto, un color, un dato, una marca en una ficha) → directo a `main`, sin preguntar.
-  - Cambios grandes (pantalla o sección nueva, lógica de recordatorios, sincronización con FIFA u otras fuentes, seguridad, cambios masivos de datos) → rama + PR probado (local y renderizado) que mergea Claude; después verificar en producción y revertir si falla (01/12/2026).
-  - Ante la duda, PR. Commits con la línea final `Co-Authored-By:` del modelo que corresponda.
-  - Lo que Felipe pide se hace de punta a punta sin preguntar, sin juntar cambios ni posponer. Solo preguntar si hay riesgo de perder datos o ambigüedad real de diseño. Avisar al terminar, corto.
+- **Cómo se publica (regla única para todas las sesiones, locales o del proyecto, 01/12/2026):** lo que Felipe pide se hace de punta a punta y **directo a `main`, sin PR y sin pedirle que apruebe nada**: probar en local (renderizado), pushear, verificar en producción y, si falla, revertir. No juntar cambios ni posponer. Solo preguntar si hay riesgo real de perder datos o ambigüedad de diseño. Avisar al terminar, corto. Commits con la línea final `Co-Authored-By:` del modelo que corresponda.
 - **Nunca `git add -A`** ni `git add public`: un add masivo borró 321 fotos y escudos de producción. Agregar archivos concretos (`git add public/index.html`) y mirar `--stat` antes de pushear.
 - Código: casi todo en `public/index.html` (JS/CSS/datos en un solo archivo), más `server.js` y `fifa-sync.js`.
 - Al insertar CSS con scripts Python, ojo con las llaves dobles `{{ }}` en strings que no son f-string: rompieron toda la hoja de estilos una vez. Revisar CSS además de JS.
