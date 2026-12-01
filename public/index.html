@@ -4375,7 +4375,6 @@ button[id^="pw-agfmt-"].on{background:var(--cel)!important;color:#fff!important;
   <div class="nav-right">
     <span id="sync-dot" title="Sincronizando..." style="width:8px;height:8px;border-radius:50%;background:#F59E0B;display:inline-block;flex-shrink:0;cursor:default;transition:background .4s"></span>
     <button class="nav-btn" onclick="exportData()"><i class="ti ti-download" style="font-size:12px"></i> <span class="nav-sync-lbl">Backup</span></button>
-    <button class="nav-btn" id="btn-foto-upload" onclick="window._btnSubirFotos()" title="Subir todas las fotos a la nube para que sean visibles desde cualquier dispositivo"><i class="ti ti-photo-up" style="font-size:12px"></i> <span class="nav-sync-lbl">Fotos</span></button>
 
   </div>
 </nav>
@@ -4826,7 +4825,7 @@ window._navEvFoco=foco; setTimeout(foco,300); try{ new MutationObserver(function
 </div>
 
 </main>
-<footer>Selección Uruguaya de Fútbol · AUF Comunicación · Copa Mundial FIFA 2026 · Uso exclusivo TMO · <a href="#" onclick="_revisarResolucionesModal();return false" style="color:inherit;opacity:.7;text-decoration:underline dotted">Revisar resoluciones automáticas</a></footer>
+<footer>Selección Uruguaya de Fútbol · AUF Comunicación · <a href="#" onclick="_revisarResolucionesModal();return false" style="color:inherit;opacity:.7;text-decoration:underline dotted">Revisar resoluciones automáticas</a></footer>
 <div class="toast" id="toast"><i class="ti ti-check"></i><span id="toast-msg"></span></div>
 
 <!-- ── SLOT PICKER MODAL ── -->
@@ -7223,27 +7222,6 @@ window.uploadAllPhotosToSupabase = async function(){
   toast2(`✅ ${ok} fotos subidas a la nube${err?` (${err} errores)`:''}`, 5000);
 };
 
-window._btnSubirFotos = async function(){
-  const btn = document.getElementById('btn-foto-upload');
-  const photos = await getAllPhotosIDB();
-  // Sólo fotos locales nuevas (data:...) — las que ya están en la nube quedan guardadas como URL, no hace falta re-subirlas
-  const entries = Object.entries(photos).filter(([,v])=>typeof v==='string'&&v.startsWith('data:'));
-  if(!entries.length){ toast('No hay fotos nuevas para subir'); return; }
-  if(!confirm(`¿Subir ${entries.length} fotos nuevas a la nube? Esto puede tardar unos minutos.`)) return;
-  btn.disabled=true; btn.innerHTML='<i class="ti ti-loader-2 ti-spin" style="font-size:12px"></i> <span class="nav-sync-lbl">Subiendo…</span>';
-  let ok=0, err=0;
-  const failed=[];
-  for(const [key,dataUrl] of entries){
-    const r = await _sbUploadPhoto(key, dataUrl);
-    if(r) ok++; else { err++; failed.push(key); }
-    if((ok+err)%20===0) btn.querySelector('.nav-sync-lbl').textContent=`${ok+err}/${entries.length}`;
-    await new Promise(res=>setTimeout(res, 80)); // espaciar requests para no pegar contra el rate limit de Supabase
-  }
-  btn.disabled=false;
-  btn.innerHTML='<i class="ti ti-photo-check" style="font-size:12px"></i> <span class="nav-sync-lbl">Fotos</span>';
-  toast(`✅ ${ok} fotos subidas${err?` · ${err} errores`:''}`);
-  if(failed.length) console.warn('Fotos que fallaron tras 3 intentos:', failed);
-};
 
 // Hook: auto-sube cada foto nueva que se guarda
 window._savePhotoToServer = async function(key, dataUrl){
@@ -52241,7 +52219,6 @@ async function exportarFotosIDB(){
   <button class="mob-more-item" onclick="_mobCloseMore();showSection('estructura')"><i class="ti ti-sitemap"></i>Estructura AUF</button>
   <button class="mob-more-item" onclick="_mobCloseMore();showSection('planificador')"><i class="ti ti-clipboard-list"></i>Planificador</button>
   <div style="height:1px;background:rgba(255,255,255,.08);margin:4px 0"></div>
-  <button class="mob-more-item" onclick="_mobCloseMore();window._btnSubirFotos()"><i class="ti ti-photo-up"></i>Subir fotos</button>
   <button class="mob-more-item" onclick="_mobCloseMore();exportData()"><i class="ti ti-download"></i>Backup local</button>
 </div>
 <nav class="mob-tab-bar" id="mob-tab-bar">
