@@ -7198,10 +7198,10 @@ async function _sbUploadPhoto(key, dataUrl, _attempt){
   try{
     const res = await fetch(dataUrl);
     const blob = await res.blob();
-    const { error } = await _sb.storage.from(_SB_BUCKET).upload(_sbSafeKey(key), blob, {
-      upsert: true, contentType: blob.type || 'image/jpeg'
-    });
-    if(error) throw error;
+    // Vía servidor (con sesión): Storage ya no acepta subidas con la clave pública.
+    const _du = await new Promise((ok,ko)=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.onerror=()=>ko(fr.error); fr.readAsDataURL(blob.type?blob:new Blob([blob],{type:'image/jpeg'})); });
+    const _up = await fetch(_AUF_API+'/api/sb/photo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:_sbSafeKey(key),dataUrl:_du})});
+    if(!_up.ok){ let j={}; try{ j=await _up.json(); }catch(_){} throw new Error(j.error||('HTTP '+_up.status)); }
     // Reemplazar el data: local por la URL de la nube — si no, la foto sigue
     // contando como "pendiente de subir" hasta recargar la página.
     savePhotoIDB(String(key), _sbPhotoUrl(key));
@@ -7391,6 +7391,83 @@ let _autoSyncDirty=false;
 const _SB_URL='https://wsiudiexcodrhyejevco.supabase.co';
 const _SB_KEY='sb_publishable_GaiAMaH49DGCJgzDOTKHSQ_42jKWXNq';
 const _sb=supabase.createClient(_SB_URL,_SB_KEY);
+// ── Escritura protegida (Felipe, 01/12/2026) ─────────────────────────────────────────────
+// La app ya no escribe directo a Supabase con la clave pública: todo pasa por el servidor (/api/sb/*)
+// con una sesión firmada (dueño: clave de edición; links: la contraseña del link, verificada en el servidor).
+// Ver auth.js. Mientras el servidor no tenga la clave configurada, todo funciona como antes.
+const _AUF_API=(location.protocol==='file:'||location.hostname==='localhost')?'https://baseceleste.up.railway.app':'';
+function _aufSesion(){ try{ return localStorage.getItem('auf_session')||''; }catch(_){ return ''; } }
+function _aufSetSesion(s){ try{ if(s) localStorage.setItem('auf_session',s); else localStorage.removeItem('auf_session'); }catch(_){} }
+(function(){
+  const f0=window.fetch.bind(window);
+  const esApi=u=>/^\/api\//.test(u)||/^https:\/\/(baseceleste|auf-prensa-production)\.up\.railway\.app\/api\//.test(u)||u.startsWith(location.origin+'/api/');
+  window.fetch=function(input,init){
+    let api=false;
+    try{
+      const u=typeof input==='string'?input:((input&&input.url)||'');
+      api=esApi(u);
+      const s=api&&_aufSesion();
+      if(s){
+        init=Object.assign({},init);
+        const h=new Headers(init.headers||(typeof input!=='string'&&input&&input.headers)||{});
+        h.set('X-AUF-Session',s); init.headers=h;
+      }
+    }catch(_){}
+    const p=f0(input,init);
+    if(!api) return p;
+    return p.then(r=>{ if(r.status===401) r.clone().json().then(j=>{ if(j&&j.auth) _aufPedirClave(true); }).catch(()=>{}); return r; });
+  };
+})();
+async function _sbWriteSync(key,valueStr){
+  const r=await fetch(_AUF_API+'/api/sb/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,value:valueStr})});
+  if(!r.ok){ let j={}; try{ j=await r.json(); }catch(_){} throw new Error(j.error||('HTTP '+r.status)); }
+}
+let _aufClaveAbierta=false;
+function _aufPedirClave(vencida){
+  if(_aufClaveAbierta) return;
+  if(typeof IS_READONLY!=='undefined'&&IS_READONLY) return;
+  if(typeof IS_RESTRICTED!=='undefined'&&IS_RESTRICTED){
+    try{ toast('Tu acceso de edición venció: volvé a abrir el link y poné la contraseña'); }catch(_){}
+    return;
+  }
+  _aufClaveAbierta=true;
+  const m=document.createElement('div');
+  m.style.cssText='position:fixed;inset:0;z-index:2147483646;display:flex;align-items:center;justify-content:center;background:rgba(10,10,15,.82);font-family:system-ui,sans-serif';
+  m.innerHTML=`<div style="background:#111827;border:1px solid #374151;border-radius:16px;padding:2rem;width:min(360px,90vw);text-align:center">
+    <div style="font-size:12px;font-weight:800;letter-spacing:.15em;color:#009DD8;text-transform:uppercase;margin-bottom:1rem">Base Celeste</div>
+    <h2 style="font-size:18px;font-weight:700;color:#F9FAFB;margin:0 0 .5rem">${vencida?'Volvé a ingresar la clave':'Clave de edición'}</h2>
+    <p style="font-size:13px;color:#9CA3AF;margin:0 0 1.25rem">Se pide una vez por dispositivo. Sin la clave podés ver todo, pero no se guardan cambios.</p>
+    <input id="_aufk" type="password" autocomplete="current-password" placeholder="Clave" style="width:100%;box-sizing:border-box;padding:10px 14px;border-radius:8px;border:1px solid #374151;background:#1F2937;color:#F9FAFB;font-size:15px;outline:none;margin-bottom:.75rem">
+    <button id="_aufk_ok" style="width:100%;padding:11px;border-radius:8px;border:none;background:#009DD8;color:#fff;font-size:14px;font-weight:700;cursor:pointer">Entrar</button>
+    <button id="_aufk_no" style="width:100%;padding:9px;margin-top:8px;border-radius:8px;border:1px solid #374151;background:none;color:#9CA3AF;font-size:13px;cursor:pointer">Seguir sin editar</button>
+    <div id="_aufk_err" style="color:#F87171;font-size:13px;margin-top:.75rem;min-height:18px"></div></div>`;
+  document.documentElement.appendChild(m);
+  const inp=m.querySelector('#_aufk'), btn=m.querySelector('#_aufk_ok');
+  setTimeout(()=>inp.focus(),50);
+  const cerrar=()=>{ m.remove(); _aufClaveAbierta=false; };
+  m.querySelector('#_aufk_no').onclick=cerrar;
+  async function entrar(){
+    const k=inp.value.trim(); if(!k) return;
+    btn.disabled=true; btn.textContent='Verificando…';
+    try{
+      const r=await fetch(_AUF_API+'/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ownerKey:k})});
+      const j=await r.json();
+      if(j.ok){ _aufSetSesion(j.session||''); cerrar(); try{ toast('Listo: este dispositivo puede editar'); }catch(_){} return; }
+      m.querySelector('#_aufk_err').textContent=j.error||'No se pudo verificar';
+    }catch(e){ m.querySelector('#_aufk_err').textContent='Sin conexión con el servidor'; }
+    btn.disabled=false; btn.textContent='Entrar';
+  }
+  btn.onclick=entrar; inp.addEventListener('keydown',e=>{ if(e.key==='Enter') entrar(); });
+}
+// Dueño (sin link restringido): al abrir, si el servidor ya exige clave y este dispositivo no tiene sesión, se pide una vez.
+(function(){
+  if(typeof IS_RESTRICTED!=='undefined'&&IS_RESTRICTED) return;
+  const chequear=()=>fetch(_AUF_API+'/api/auth/estado').then(r=>r.json()).then(j=>{
+    if(!j||!j.enforce) return;
+    if(!j.sesion){ _aufSetSesion(''); _aufPedirClave(!!_aufSesion()); }
+  }).catch(()=>{});
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',chequear); else chequear();
+})();
 // 'auf4_statsmigv': flag de "ya corrí esta migración una vez" — tiene que ser
 // puramente local por dispositivo. Al sincronizarse como cualquier otra key, cloudPull()
 // la pisaba de vuelta al valor viejo apenas terminaba de correr la migración local (los
@@ -7553,7 +7630,7 @@ async function cloudPush(key,value,opts){
         }
       }catch(err){ console.warn('cloudPush: no se pudo comparar "'+key+'" con el servidor (el guardado sigue)',err&&err.message); }
     }
-    await _sb.from('sync_data').upsert({key,value:JSON.stringify(value),updated_at:new Date().toISOString()},{onConflict:'key'});
+    await _sbWriteSync(key,JSON.stringify(value)); // vía servidor (antes: upsert directo con la clave pública, que además ignoraba el error)
     if(Array.isArray(value)) _snapshotArray(key,value);
     else if(value && typeof value==='object') _snapshotObject(key,value);
     _syncConflictResolved(key);
@@ -32140,6 +32217,11 @@ function _revisarResolucionesModal(){
           const hash=Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,24);
           if(hash===_rToken){
             sessionStorage.setItem('auf_authed','1');
+            // Sesión de edición firmada por el servidor (la contraseña se verifica también allá). Si el link es de solo lectura, no hay sesión.
+            try{
+              const _ar=await fetch(_AUF_API+'/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tabs:RESTRICTED_TABS.join(','),token:_rToken,pwd,ro:sessionStorage.getItem('auf_ro')==='1'?'1':''})});
+              const _aj=await _ar.json(); _aufSetSesion(_aj&&_aj.session||'');
+            }catch(_){ /* sin servidor: se puede ver igual; los cambios avisarán al guardar */ }
             modal.remove();
             resolve();
           } else {
@@ -46666,11 +46748,11 @@ const ESTRUCTURA_PERSONAS = [
   ]},
 ];
 
-function _pwInitSync(){ try{ const d=_pwGetAll(); if(d.length>0) fetch(_SB_URL+'/rest/v1/sync_data?on_conflict=key',{method:'POST',headers:{'apikey':_SB_KEY,'Authorization':'Bearer '+_SB_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},body:JSON.stringify([{key:KPW,value:JSON.stringify(d),updated_at:new Date().toISOString()}])}); }catch(e){} }
+function _pwInitSync(){ try{ const d=_pwGetAll(); if(d.length>0) _sbWriteSync(KPW,JSON.stringify(d)).catch(()=>{}); }catch(e){} }
 function _pwGetAll(){
   try{ return JSON.parse(localStorage.getItem(KPW)||'[]'); }catch(_){ return []; }
 }
-function _pwSave(list){ localStorage.setItem(KPW, JSON.stringify(list)); fetch(_SB_URL+'/rest/v1/sync_data?on_conflict=key',{method:'POST',headers:{'apikey':_SB_KEY,'Authorization':'Bearer '+_SB_KEY,'Content-Type':'application/json','Prefer':'resolution=merge-duplicates'},body:JSON.stringify([{key:KPW,value:JSON.stringify(list),updated_at:new Date().toISOString()}])}); }
+function _pwSave(list){ localStorage.setItem(KPW, JSON.stringify(list)); _sbWriteSync(KPW,JSON.stringify(list)).catch(e=>console.warn('_pwSave',e&&e.message)); }
 function _pwId(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 // Migración: actualizar ventana "Atenciones post-Mundial" con cat y fecha
 (function _pwMigratePostMundial(){
