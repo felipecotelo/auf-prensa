@@ -10596,6 +10596,40 @@ function _recFifaChkDerivados(){
   }catch(_){}
   return out;
 }
+// Control de estadísticas de la Mayor contra auf.org.uy (Felipe, 1/12/2026: «tengo que poder confiar en la web»). El servidor
+// (auf-stats.js) lee las fichas de auf.org.uy 48 h después de cada partido de la Mayor y una vez por mes, y guarda lo publicado en
+// `auf4_auf_stats` ({corrida:{fin,…}, jug:{nombre:{slug,pj,g,min,leido}}}). Acá se compara con lo que muestra la app (total de la ficha,
+// con lo que suma la Pizarra en las Fechas FIFA). No corrige nada: si no coincide, «Revisar estadísticas de X» en Recordatorios.
+// Si el dato de la app está bien (lo confirmó Felipe), se tilda y no vuelve mientras los números sigan siendo esos.
+function _statsAufDifs(){
+  const out=[];
+  try{
+    const jug=(stor.get('auf4_auf_stats',{})||{}).jug||{};
+    if(typeof JUGADORES==='undefined'||!Object.keys(jug).length) return out;
+    try{ _fifaSepApplyFloor(); _fifaNovApplyFloor(); _fifaMarApplyFloor(); }catch(_){}
+    Object.entries(jug).forEach(([nom,o])=>{
+      const t=JUGADORES[nom]&&JUGADORES[nom].total; if(!t||!o||o.pj==null) return;
+      const app={pj:t.pj==null?null:+t.pj, g:t.g==null?null:+t.g};
+      const dPj=app.pj!==o.pj, dG=o.g!=null&&app.g!=null&&app.g!==o.g;
+      if(dPj||dG) out.push({nom,app,auf:{pj:o.pj,g:o.g},leido:o.leido||''});
+    });
+  }catch(_){}
+  return out.sort((a,b)=>a.nom.localeCompare(b.nom,'es'));
+}
+function _recStatsAufDerivados(){
+  const out=[];
+  try{
+    const manual=stor.get('auf4_rec_manual',{});
+    _statsAufDifs().forEach(d=>{
+      const id='statsauf|'+d.nom+'|'+d.app.pj+'-'+d.app.g+'|'+d.auf.pj+'-'+d.auf.g, mn=manual[id]||{};
+      const p=[];
+      if(d.app.pj!==d.auf.pj) p.push(`${d.app.pj??'—'} PJ en la app · ${d.auf.pj} en auf.org.uy`);
+      if(d.auf.g!=null&&d.app.g!=null&&d.app.g!==d.auf.g) p.push(`${d.app.g} goles en la app · ${d.auf.g} en auf.org.uy`);
+      out.push({id,titulo:'Revisar estadísticas de '+d.nom,detalle:p.join(' · '),vence:TODAY,hora:'00:00',sinHora:true,etiqueta:'Mayor',derivado:true,importante:true,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
+    });
+  }catch(_){}
+  return out;
+}
 function _recMd1Derivados(){
   const out=[];
   try{
@@ -10721,7 +10755,7 @@ function _recSinDupTarea(l){ try{
 const KRecPosp='auf4_rec_posp';
 function _recAplicarPosp(l){ try{ const m=stor.get(KRecPosp,{})||{}; if(!Object.keys(m).length) return l;
   return l.map(r=>{ const p=r&&!r.hecho&&m[r.id]; return (p&&(!r.vence||p>r.vence))?{...r,vence:p,postergado:true}:r; }); }catch(_){ return l; } }
-function _recTodosRaw(){ const _outer=!window._presMemo; if(_outer) window._presMemo={}; try{ return _recAplicarPosp(_recSecuenciales(_recLinkFotoSuma([..._recSinDupTarea(_recGet()), ..._recCumplesDerivados(), ..._recPartidosDerivados(), ..._recSemanalesDerivados(), ..._recClubesDerivados(), ..._recFechasDerivados(), ..._recNombresDerivados(), ..._recExtraDerivados(), ..._recAtencionesDerivados(), ..._recAuftvDerivados(), ..._recMayorMdDerivados(), ..._recMd1Derivados(), ..._recFifaChkDerivados(), ..._recGolesResDerivados(), ..._recConvJuevesDerivados(), ..._recLlegadasDerivados(), ..._recCoberturaLlegadaDerivados(), ..._recFotosJuvDerivados(), ..._recFilasPresentacionDerivados(), ..._recIdasDerivados(), ..._recPaqueteDerivados(), ..._recPaqueteSeguimientoDerivados(), ..._recHitosDerivados()]))); } finally{ if(_outer) window._presMemo=null; } }
+function _recTodosRaw(){ const _outer=!window._presMemo; if(_outer) window._presMemo={}; try{ return _recAplicarPosp(_recSecuenciales(_recLinkFotoSuma([..._recSinDupTarea(_recGet()), ..._recCumplesDerivados(), ..._recPartidosDerivados(), ..._recSemanalesDerivados(), ..._recClubesDerivados(), ..._recFechasDerivados(), ..._recNombresDerivados(), ..._recExtraDerivados(), ..._recAtencionesDerivados(), ..._recAuftvDerivados(), ..._recMayorMdDerivados(), ..._recMd1Derivados(), ..._recFifaChkDerivados(), ..._recStatsAufDerivados(), ..._recGolesResDerivados(), ..._recConvJuevesDerivados(), ..._recLlegadasDerivados(), ..._recCoberturaLlegadaDerivados(), ..._recFotosJuvDerivados(), ..._recFilasPresentacionDerivados(), ..._recIdasDerivados(), ..._recPaqueteDerivados(), ..._recPaqueteSeguimientoDerivados(), ..._recHitosDerivados()]))); } finally{ if(_outer) window._presMemo=null; } }
 function _recPendientes(){
   // Solo lo que vence hasta el fin de HOY (más los vencidos/atrasados): no se adelanta nada de mañana.
   const lim=new Date(); lim.setHours(23,59,59,999);

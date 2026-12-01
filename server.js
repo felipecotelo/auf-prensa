@@ -1515,6 +1515,19 @@ setInterval(runSyncDataBackup, BACKUP_INTERVAL_MS);
 try { require('./fifa-sync').start({ sbUrl: SB_URL, sbKey: SB_WRITE_KEY }); }
 catch (e) { console.warn('[fifa-sync] no se pudo iniciar:', e.message); }
 
+// ── Control de estadísticas de la Mayor contra auf.org.uy (1/12/2026, ver auf-stats.js): 48 h después de cada partido
+// de la Mayor y una vez por mes. Solo lee y guarda lo publicado en `auf4_auf_stats`; la app avisa si no coincide.
+let aufStats = null;
+try { aufStats = require('./auf-stats').start({ sbUrl: SB_URL, sbKey: SB_WRITE_KEY }); }
+catch (e) { console.warn('[auf-stats] no se pudo iniciar:', e.message); }
+// Correr el control a mano (dueño). Responde enseguida; la lectura de las fichas sigue en segundo plano (~15 min).
+app.post('/api/auf-stats/revisar', (req, res) => {
+  if (!aufStats) return res.status(503).json({ ok: false, error: 'control no disponible' });
+  if (aufStats.estado().corriendo) return res.json({ ok: true, yaCorriendo: true });
+  aufStats.correr('pedido a mano').catch(e => console.warn('[auf-stats] error:', e.message));
+  res.json({ ok: true, arranco: true });
+});
+
 // ── Escrituras a Supabase desde la app, vía servidor (con sesión; ver auth.js) ──
 // La app ya no escribe directo con la clave pública: manda acá y el servidor escribe con la secreta.
 app.post('/api/sb/sync', async (req, res) => {

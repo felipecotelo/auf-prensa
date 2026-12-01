@@ -68,7 +68,7 @@ async function login(cfg, body, linkProfiles, now) {
 function esEscritura(method, path) {
   if (method === 'OPTIONS' || method === 'GET' && path !== '/api/parse-boletin') return false;
   if (method === 'GET') return true; // parse-boletin por URL: descarga y procesa, se protege igual
-  return /^\/api\/(save|photos|gcal\/event|redes-tips|redes-conclusiones|parse-boletin|sb\/)/.test(path);
+  return /^\/api\/(save|photos|gcal\/event|redes-tips|redes-conclusiones|parse-boletin|sb\/|auf-stats\/)/.test(path);
 }
 
 function middleware(getCfg) {
