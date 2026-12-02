@@ -1165,7 +1165,7 @@ const _mismoEquipo = (a, b) => { const A = _palabrasEq(a), B = _palabrasEq(b); r
 // FotMob lista TODOS los partidos de un día; acá se filtran los de los clubes que le pasa la web (los de los reservados), con un
 // emparejamiento estricto de nombres (sin sufijos de club, sin equipos femeninos/juveniles) y chequeo de país para no confundir
 // homónimos (Liverpool de Uruguay vs. Liverpool FC).
-const _RES_STOP = new Set(['fc','cf','cr','club','rc','ssc','ac','as','sc','fk','sk','calcio','krc','afc','se','de','del','la','el','los','las','futbol','football','sv','tsg','vfl','vfb','bsc','cd','ud','sd','ca','hotspur']);
+const _RES_STOP = new Set(['fc','cf','cr','club','rc','ssc','ac','as','sc','fk','sk','calcio','krc','afc','se','de','del','la','el','los','las','futbol','football','sv','tsg','vfl','vfb','bsc','cd','ud','sd','ca','hotspur','clube','esporte','foot','ball','regatas','da','do','dos']);
 // Nombres que la web guarda distinto de como los publica FotMob (clave: nombre de la web sin tildes, en minúsculas)
 const _RES_CLUB_ALIAS = { 'sporting de lisboa': ['Sporting CP'], 'ssc napoles': ['Napoli'], 'dinamo moscu': ['Dinamo Moscow', 'Dynamo Moscow'], 'real salt lake city': ['Real Salt Lake'], 'diriyah club': ['Al Diriyah', 'Diriyah'], 'cagliari calcio': ['Cagliari'], 'real betis balompie': ['Real Betis'], 'tottenham hotspur': ['Tottenham Hotspur', 'Tottenham'], 'liverpool fc': ['Liverpool'] };
 const _RES_CC = { uy:'URU', ar:'ARG', br:'BRA', es:'ESP', it:'ITA', pt:'POR', 'gb-eng':'ENG', mx:'MEX', us:'USA', co:'COL', be:'BEL', cl:'CHI', sa:'KSA', fr:'FRA', de:'GER', nl:'NED', tr:'TUR', jp:'JPN', ec:'ECU', py:'PAR', pe:'PER', ve:'VEN', cn:'CHN', ae:'UAE', qa:'QAT', gr:'GRE', ch:'SUI', at:'AUT', ru:'RUS', se:'SWE', dk:'DEN', no:'NOR', pl:'POL', cz:'CZE', hr:'CRO', rs:'SRB', 'gb-sct':'SCO', kr:'KOR', in:'IND', hk:'HKG', au:'AUS' };
@@ -1200,6 +1200,14 @@ async function fotmobDia(ymd) {
 // La web lo usa para seguir a los jugadores reservados: si fue titular o entró, en qué minuto salió, goles/asistencias, tarjetas, lesión.
 const _fmDetCache = {};
 app.get('/api/partido-detalle', async (req, res) => {
+  const r365 = String(req.query.id || '').match(/^365_(\d+)$/);
+  if (r365) {
+    try {
+      const c = _fmDetCache['365_' + r365[1]];
+      if (c && (Date.now() - c.ts) < ((c.d && c.d.estado === 'vivo') ? 30000 : 120000)) return res.json(c.d);
+      const d = await _365Detalle(r365[1]); _fmDetCache['365_' + r365[1]] = { ts: Date.now(), d }; return res.json(d);
+    } catch (e) { return res.status(502).json({ ok: false, error: e.message }); }
+  }
   const id = String(req.query.id || '').replace(/[^0-9]/g, '');
   if (!id) return res.status(400).json({ ok: false, error: 'falta id' });
   try {
@@ -1233,6 +1241,52 @@ app.get('/api/partido-detalle', async (req, res) => {
     res.status(502).json({ ok: false, error: e.message });
   }
 });
+// Respaldo de FotMob: desde el 2/12/2026 su API (/api/data/matches y matchDetails) responde 401 a pedidos del servidor y la web
+// mostraba «Hoy no hay partidos» aunque jugaban clubes de nuestros reservados. Si FotMob falla, se usa 365scores (lista de TODOS
+// los partidos del día, con país de cada competencia). Los ids de 365 van con prefijo «365_» para no confundirlos con los de FotMob.
+const _365_PAIS = { uruguay:'URU', argentina:'ARG', brazil:'BRA', spain:'ESP', italy:'ITA', portugal:'POR', england:'ENG', mexico:'MEX', usa:'USA', 'united-states':'USA', colombia:'COL', belgium:'BEL', chile:'CHI', 'saudi-arabia':'KSA', france:'FRA', germany:'GER', netherlands:'NED', turkey:'TUR', turkiye:'TUR', japan:'JPN', ecuador:'ECU', paraguay:'PAR', peru:'PER', venezuela:'VEN', china:'CHN', 'united-arab-emirates':'UAE', uae:'UAE', qatar:'QAT', greece:'GRE', switzerland:'SUI', austria:'AUT', russia:'RUS', sweden:'SWE', denmark:'DEN', norway:'NOR', poland:'POL', 'czech-republic':'CZE', czechia:'CZE', croatia:'CRO', serbia:'SRB', scotland:'SCO', 'south-korea':'KOR', india:'IND', 'hong-kong':'HKG', australia:'AUS' };
+const _365DiaCache = {};
+async function _365Dia(ymd) {
+  const c = _365DiaCache[ymd]; if (c && (Date.now() - c.ts) < 120000) return c.data;
+  const dia = `${ymd.slice(6, 8)}/${ymd.slice(4, 6)}/${ymd.slice(0, 4)}`;
+  const j = JSON.parse(await rkGet(`${_365_BASE}/games/allscores/?${_365_QS}&startDate=${dia}&endDate=${dia}&sports=1&showOdds=false`));
+  const paises = Object.fromEntries((j.countries || []).map(x => [x.id, x]));
+  const comps = Object.fromEntries((j.competitions || []).map(x => [x.id, x]));
+  const data = (j.games || []).map(m => {
+    const co = comps[m.competitionId] || {}, pa = paises[co.countryId] || {};
+    const cc = (co.isInternational || pa.isInternational || pa.nameForURL === 'international') ? 'INT' : (_365_PAIS[pa.nameForURL] || '');
+    return { m, liga: co.name || m.competitionDisplayName || '', lid: m.competitionId, cc };
+  });
+  _365DiaCache[ymd] = { ts: Date.now(), data };
+  return data;
+}
+const _365Estado = m => m.statusGroup === 3 ? 'vivo' : m.statusGroup === 2 ? 'prog' : /suspend|aplaz|cancel/i.test(m.statusText || '') ? 'susp' : 'fin';
+async function _365Detalle(gid) {
+  const g = JSON.parse(await rkGet(`${_365_BASE}/game/?${_365_QS}&gameId=${gid}`)).game || {};
+  const H = g.homeCompetitor || {}, A = g.awayCompetitor || {};
+  const mem = Object.fromEntries((g.members || []).map(x => [x.id, x]));
+  const nom = id => (mem[id] && mem[id].name) || '';
+  let sh = 0, sa = 0;
+  const eventos = (g.events || []).map(e => {
+    const n = String((e.eventType || {}).name || ''), sub = String((e.eventType || {}).subTypeName || '');
+    const base = { min: e.gameTime, extra: e.addedTime || 0, home: e.competitorId === H.id };
+    if (/^gol/i.test(n) || /goal/i.test(n)) { if (base.home) sh++; else sa++; return { ...base, tipo: 'Goal', jugador: nom(e.playerId), asistencia: nom((e.extraPlayers || [])[0]), propio: /contra|own/i.test(sub), penal: /penal|penalty/i.test(sub), marcador: [sh, sa] }; }
+    if (/tarjeta|card/i.test(n)) return { ...base, tipo: 'Card', jugador: nom(e.playerId), tarjeta: /roja|red/i.test(n) ? 'red' : 'yellow' };
+    if (/substitution|cambio/i.test(n)) return { ...base, tipo: 'Substitution', entra: nom(e.playerId), sale: nom((e.extraPlayers || [])[0]), lesion: false };
+    return null;
+  }).filter(Boolean);
+  const eq = c => { const L = c.lineups; if (!L || !(L.members || []).length) return null;
+    const pl = (st) => L.members.filter(x => x.status === st).map(x => ({ nombre: nom(x.id), num: (mem[x.id] || {}).jerseyNumber, nota: x.ranking }));
+    return { nombre: c.name, formacion: L.formation || '', dt: '', titulares: pl(1), suplentes: pl(2) }; };
+  const est = _365Estado(g);
+  return {
+    ok: true, id: '365_' + gid, liga: g.competitionDisplayName || '', ronda: g.roundName && g.roundNum ? `${g.roundName} ${g.roundNum}` : '', utc: g.startTime || null,
+    home: H.name, homeId: '365_' + H.id, away: A.name, awayId: '365_' + A.id, estado: est,
+    marcador: est === 'prog' ? '' : `${H.score} - ${A.score}`, minuto: est === 'vivo' ? (g.gameTimeDisplay || '') : '',
+    estadio: (g.venue && g.venue.name) || '', ciudad: '', arbitro: ((g.officials || [])[0] || {}).name || '',
+    eventos, home_eq: eq(H), away_eq: eq(A), alineacion: !!(eq(H) && eq(H).titulares.length), fuente: '365',
+  };
+}
 app.get('/api/partidos-reservados', async (req, res) => {
   try {
     const fechas = String(req.query.fechas || '').split(',').filter(f => /^\d{4}-\d{2}-\d{2}$/.test(f)).slice(0, 3);
@@ -1240,7 +1294,23 @@ app.get('/api/partidos-reservados', async (req, res) => {
     if (!fechas.length || !clubs.length) return res.json({ ok: true, partidos: [] });
     const out = [];
     for (const f of fechas) {
-      const leagues = await fotmobDia(f.replace(/-/g, ''));
+      let leagues = null;
+      try { leagues = await fotmobDia(f.replace(/-/g, '')); } catch (e) { leagues = null; }
+      if (!leagues) {
+        (await _365Dia(f.replace(/-/g, ''))).forEach(({ m, liga, lid, cc }) => {
+          const hit = [m.homeCompetitor, m.awayCompetitor].map(t => ({ t, c: clubs.find(c => _resMatch(c.n, c.cc, (t && t.name) || '', cc)) })).filter(x => x.c);
+          if (!hit.length) return;
+          const H = m.homeCompetitor || {}, A = m.awayCompetitor || {}, est = _365Estado(m);
+          const sc = v => (v == null || v < 0 || est === 'prog') ? null : Math.round(v);
+          out.push({
+            fecha: m.startTime ? new Date(m.startTime).toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' }) : f,
+            utc: m.startTime ? new Date(m.startTime).toISOString() : null, liga, lid, ccode: cc, id: '365_' + m.id,
+            home: H.name, homeId: '365_' + H.id, away: A.name, awayId: '365_' + A.id, gh: sc(H.score), ga: sc(A.score),
+            estado: est, minuto: est === 'vivo' ? (m.gameTimeDisplay || '') : '', clubs: hit.map(x => x.c.n), fuente: '365',
+          });
+        });
+        continue;
+      }
       leagues.forEach(l => (l.matches || []).forEach(m => {
         const st = m.status || {};
         const hit = [['home', m.home], ['away', m.away]].map(([lado, t]) => ({ lado, t, c: clubs.find(c => _resMatch(c.n, c.cc, (t && t.name) || '', l.ccode)) })).filter(x => x.c);
