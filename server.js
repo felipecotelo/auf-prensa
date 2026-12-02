@@ -1249,7 +1249,7 @@ const _365DiaCache = {};
 async function _365Dia(ymd) {
   const c = _365DiaCache[ymd]; if (c && (Date.now() - c.ts) < 120000) return c.data;
   const dia = `${ymd.slice(6, 8)}/${ymd.slice(4, 6)}/${ymd.slice(0, 4)}`;
-  const j = JSON.parse(await rkGet(`${_365_BASE}/games/allscores/?${_365_QS}&startDate=${dia}&endDate=${dia}&sports=1&showOdds=false`));
+  const j = JSON.parse(await fetchText(`${_365_BASE}/games/allscores/?${_365_QS}&startDate=${dia}&endDate=${dia}&sports=1&showOdds=false`));
   const paises = Object.fromEntries((j.countries || []).map(x => [x.id, x]));
   const comps = Object.fromEntries((j.competitions || []).map(x => [x.id, x]));
   const data = (j.games || []).map(m => {
@@ -1262,7 +1262,7 @@ async function _365Dia(ymd) {
 }
 const _365Estado = m => m.statusGroup === 3 ? 'vivo' : m.statusGroup === 2 ? 'prog' : /suspend|aplaz|cancel/i.test(m.statusText || '') ? 'susp' : 'fin';
 async function _365Detalle(gid) {
-  const g = JSON.parse(await rkGet(`${_365_BASE}/game/?${_365_QS}&gameId=${gid}`)).game || {};
+  const g = JSON.parse(await fetchText(`${_365_BASE}/game/?${_365_QS}&gameId=${gid}`)).game || {};
   const H = g.homeCompetitor || {}, A = g.awayCompetitor || {};
   const mem = Object.fromEntries((g.members || []).map(x => [x.id, x]));
   const nom = id => (mem[id] && mem[id].name) || '';
