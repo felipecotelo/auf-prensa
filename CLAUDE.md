@@ -45,6 +45,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - Fixture de torneos: encabezado por etapa (Fase de grupos · Grupo X / cruces / final), partidos ordenados por fecha, tarjeta `jm-card`. Amistosos: encabezado por ventana («Viaje a X · mes año» / «Amistosos en Uruguay · mes año»). Doble amistoso = dos partidos, nunca «ida y vuelta».
 - Marcas de estado en la convocatoria semanal juvenil: pestaña de color pegada arriba de la ficha (`fx-llam`). Existentes: TRABAJARÁN CON LA SUB-17, INVITADO A ENTRENAR, FUERA DE LA LISTA, NO LO CEDE SU CLUB (`noCedido`, naranja), SE SUMÓ MÁS TARDE (`sumoTarde`), SE LESIONÓ (`seLesiono`, solo puntual). Un lesionado común lleva solo el borde rojo.
 - Aviso de los jueves «Publicar la convocatoria de la semana que viene»: si la convocatoria vigente de esa categoría sigue entrenando después del jueves, sale recién el último día de entrenamiento (Felipe, 03/12/2026). En torneos (`REC_SIN_CONV_TORNEO`) no sale.
+- Recordatorios «día de Complejo» (`diaComplejo:true`, 03/12/2026): aparecen recién el primer día, desde hoy, con una ida marcada en el Calendar personal (eventos «Complejo AM/PM», `complejoDias` de `/api/mis-idas`); sin ida marcada no se muestran.
 - Panel Recordatorios de Inicio: queda blanco. Recordatorios con titular de una línea y acotación mínima; el día del partido en el título solo si el aviso llega con más de 1 día de anticipación.
 
 ## Calendar «Selección | Planificación»
