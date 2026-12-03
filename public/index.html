@@ -9585,7 +9585,7 @@ function _covGetRec(wk,cat){
 const COV_AUTO_DESDE='2026-11-09';
 // Torneos en el exterior en los que la categoría no tiene convocatorias semanales (Felipe, 05/11/2026: «una vez que empiece el Mundial no va a haber convocatorias semanales»).
 // Mundial Sub-17 Qatar: 19/11 al 13/12/2026. Una semana lunes–domingo [ini,fin] cuenta si cruza ese rango.
-const REC_SIN_CONV_TORNEO={sub17:{desde:'2026-11-19',hasta:'2026-12-13',nombre:'Mundial Sub-17'}};
+const REC_SIN_CONV_TORNEO={sub17:{desde:'2026-11-19',hasta:'2026-12-13',nombre:'Mundial Sub-17'},sub16:{desde:'2026-12-09',hasta:'2026-12-13',nombre:'Copa UC (Chile)'}};
 function _recEnTorneo(cat,ini,fin){ const t=REC_SIN_CONV_TORNEO[cat]; return !!t&&fin>=t.desde&&ini<=t.hasta; }
 function _covSugerencia(wk,cat){
   if(wk<COV_AUTO_DESDE) return null;
@@ -10502,6 +10502,15 @@ function _recFotosJuvDerivados(){
   }catch(e){ console.warn('recordatorios de fotos juveniles:',e); }
   return out;
 }
+// Último día de entrenamiento cargado en las convocatorias del año más reciente de una categoría juvenil ('' si no hay fechas).
+function _juvUltimoEntreno(cat){
+  try{
+    const data=(window.JUVENILES||{})[cat]; if(!data||!data.anos) return '';
+    const yr=Object.keys(data.anos).sort((x,y)=>parseInt(y)-parseInt(x))[0]; if(!yr) return '';
+    let u=''; ((data.anos[yr]||{}).convocatorias||[]).forEach(c=>{ const fs=c&&c.fecha?_gjFechas(c.fecha):[]; const l=fs[fs.length-1]; if(l&&l>u) u=l; });
+    return u;
+  }catch(e){ return ''; }
+}
 function _recConvJuevesDerivados(){
   const out=[];
   try{
@@ -10513,7 +10522,9 @@ function _recConvJuevesDerivados(){
       _REC_CONVJ_CATS.forEach(([k,lbl])=>{
         if(_recEnTorneo(k,lun,dom)) return; // en el Mundial no hay convocatorias semanales
         const id=`convj|${k}|${T}`, mn=manual[id]||{};
-        out.push({id,titulo:`Publicar la convocatoria de la semana que viene: ${lbl.toLowerCase()}${mn.no?' · no hay':''}`,detalle:`Semana del ${f(lun)} al ${f(dom)} · la manda Gerencia Deportiva · si no entrenan, tocá «no hay»`,vence:T,hora:'10:00',etiqueta:lbl,derivado:true,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
+        // Felipe (03/12/2026): si la convocatoria vigente sigue entrenando después del jueves, el aviso sale recién el último día de entrenamiento.
+        const ult=_juvUltimoEntreno(k), vence=(ult&&ult>T&&ult<lun)?ult:T;
+        out.push({id,titulo:`Publicar la convocatoria de la semana que viene: ${lbl.toLowerCase()}${mn.no?' · no hay':''}`,detalle:`Semana del ${f(lun)} al ${f(dom)} · la manda Gerencia Deportiva · si no entrenan, tocá «no hay»`,vence,hora:'10:00',etiqueta:lbl,derivado:true,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
       });
     });
   }catch(e){ console.warn('recordatorios de convocatorias del jueves:',e); }
