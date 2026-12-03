@@ -811,7 +811,15 @@ async function computeMisIdas() {
   const _iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const _desde = new Date(); _desde.setDate(_desde.getDate() - 30); _desde.setHours(0, 0, 0, 0);
   const maldonadoDias = [...new Set(personalEvents.filter(e => e.summary.trim().toLowerCase() === 'maldonado' && e.start >= _desde && e.start <= finDeHoy).map(e => _iso(e.start)))].sort();
-  return { complejo, aufPm, fifaDays, maldonadoDias, year: thisYear, updatedAt: new Date().toISOString() };
+  // Días con una ida al Complejo marcada en el Calendar personal («Complejo AM», «Complejo PM», «Complejo AM + PM»), de 30 días atrás a 120 adelante.
+  // Las tareas marcadas «día de Complejo» se muestran recién el primer día de estos que caiga desde su vencimiento (Felipe, 03/12/2026).
+  const _hasta = new Date(); _hasta.setDate(_hasta.getDate() + 120);
+  const complejoDias = [...new Set(personalEvents.filter(e => /^complejo\b/i.test(e.summary.trim())).flatMap(e => {
+    const out = [], d = new Date(e.start), fin = e.end > e.start ? e.end : new Date(e.start.getTime() + 86400000);
+    while (d < fin) { if (d >= _desde && d <= _hasta) out.push(_iso(d)); d.setDate(d.getDate() + 1); }
+    return out;
+  }))].sort();
+  return { complejo, aufPm, fifaDays, maldonadoDias, complejoDias, year: thisYear, updatedAt: new Date().toISOString() };
 }
 
 app.get('/api/mis-idas', async (req, res) => {
