@@ -8277,7 +8277,60 @@ function _cargarCalAnual(){
     const cambio=JSON.stringify(window._calAnualSrv)!==JSON.stringify(d.items);
     window._calAnualSrv=d.items;
     if(cambio&&typeof renderInicio==='function'){ try{ renderInicio(); }catch(e){} }
+    setTimeout(()=>{ try{ _cumpleCalControl(d.items); }catch(e){ console.error('control de cumpleaños en el Calendar:',e); } },6000);
   }).catch(()=>{});
+}
+// Control de cumpleaños en el Calendar «Selección | Planificación» (Felipe, 03/12/2026: «tienen que estar todas las Leyendas»; faltaban
+// Pedro Rocha y Óscar Míguez, sumados como Leyendas el 29/11 sin evento). Toda Leyenda, todo convocado de las 2 últimas listas de la Mayor
+// y todo reservado de las Fechas FIFA cargadas que tenga fecha de nacimiento completa en la app debe tener su «Cumpleaños X».
+// Si falta, la app lo crea sola (día completo, cada año, mismo formato que los existentes; id fijo por nombre → nunca se duplica);
+// si no puede (sin clave de edición o error), queda un recordatorio hasta que esté. Ex DT no entran (se cargan aparte).
+function _cumpleCalRequeridos(){
+  const fn=typeof _fnacTodas==='function'?_fnacTodas():new Map(), mn=(typeof getMayorNac==='function'?getMayorNac():{})||{};
+  const J=typeof JUGADORES!=='undefined'?JUGADORES:{};
+  const fecha=n=>fn.get(n)||mn[n]||(J[n]||{}).fechaNac||'';
+  const porKey=new Map(); Object.keys(J).forEach(n=>porKey.set(_nomKey(n),n)); fn.forEach((f,n)=>{ if(!porKey.has(_nomKey(n))) porKey.set(_nomKey(n),n); });
+  const res=new Map(); const add=(n,tipo)=>{ if(!n) return; const k=_nomKey(n); if(!res.has(k)) res.set(k,{nom:n,tipo}); };
+  getLegends().forEach(n=>add(n,'Leyenda'));
+  _saludoConvRecientes().forEach(k=>add(porKey.get(k),'Convocado'));
+  [typeof FIFAMAR27!=='undefined'?FIFAMAR27:null, typeof FIFANOV26!=='undefined'?FIFANOV26:null, typeof FIFASEP26!=='undefined'?FIFASEP26:null].forEach(e=>{
+    if(e&&e.reservados) Object.values(e.reservados).forEach(l=>(l||[]).forEach(x=>add(typeof x==='string'?x:(x&&x.nom),'Reservado')));
+  });
+  return [...res.values()].map(o=>({...o,fn:String(fecha(o.nom)||'')})).filter(o=>/^\d{4}-\d{2}-\d{2}$/.test(o.fn));
+}
+// Con o sin tilde, con o sin segundo nombre o apodo («Alcides»/«Alices» Ghiggia, «Diego 'Ruso' Pérez»): basta el mismo día y una palabra del nombre en común.
+function _cumpleCalFaltantes(items){
+  const N=x=>_nomKey(x).replace(/[^a-z ]/g,' ').split(' ').filter(w=>w.length>3);
+  const cal=(items||[]).filter(c=>c.tipo==='cumple_cal');
+  return _cumpleCalRequeridos().filter(o=>{ const mm=o.fn.slice(5,10), b=N(o.nom); return !cal.some(c=>c.mmdd===mm&&N(c.txt).some(w=>b.includes(w))); });
+}
+async function _cumpleCalControl(items){
+  if((typeof IS_RESTRICTED!=='undefined'&&IS_RESTRICTED)||!items||items.length<20) return;
+  const falt=_cumpleCalFaltantes(items);
+  window._cumpleCalFalt=falt;
+  if(!falt.length||window._cumpleCalCreando) return;
+  window._cumpleCalCreando=true;
+  const hechos=[], yaEstaban=[];
+  try{
+    for(const o of falt.slice(0,10)){ // tope por pasada: un error de datos nunca llena el Calendar
+      const id='cumple'+Array.from(new TextEncoder().encode(_nomKey(o.nom).replace(/[^a-z0-9]/g,''))).map(b=>b.toString(16).padStart(2,'0')).join('');
+      try{
+        const r=await fetch('/api/gcal/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({summary:'Cumpleaños '+o.nom,date:TODAY.slice(0,4)+'-'+o.fn.slice(5,10),anual:true,customId:id})});
+        const j=await r.json().catch(()=>({}));
+        if(r.ok&&j.ok){ (j.yaEstaba?yaEstaban:hechos).push(o.nom); (window._calAnualSrv||[]).push({mmdd:o.fn.slice(5,10),txt:o.nom,tipo:'cumple_cal'}); }
+      }catch(_){}
+    }
+  }finally{ window._cumpleCalCreando=false; }
+  if(hechos.length||yaEstaban.length) window._cumpleCalFalt=falt.filter(o=>!hechos.includes(o.nom)&&!yaEstaban.includes(o.nom));
+  if(hechos.length){
+    try{ toast('Cumpleaños agregado'+(hechos.length>1?'s':'')+' al Calendar: '+hechos.join(', ')); }catch(_){}
+    if(typeof renderInicio==='function'){ try{ renderInicio(); }catch(_){} }
+  }
+}
+function _recCumpleCalDerivados(){
+  try{
+    return (window._cumpleCalFalt||[]).map(o=>({id:'cumplecal|'+_nomKey(o.nom),titulo:'Agregar al Calendar el cumpleaños de '+o.nom,detalle:o.tipo+' · '+o.fn.slice(8,10)+'/'+o.fn.slice(5,7)+' · falta en Selección | Planificación',vence:TODAY,hora:'09:00',etiqueta:'Tarea',importante:true,derivado:true,hecho:false}));
+  }catch(e){ return []; }
 }
 setTimeout(_cargarCalAnual,2500);
 setInterval(_cargarCalAnual,3*3600*1000);
@@ -10861,7 +10914,7 @@ function _recComplejoDias(){ const d=window._lastMisIdasData; if(d&&Array.isArra
 function _recAplicarComplejo(l){ try{ if(!l.some(r=>r&&r.diaComplejo&&!r.hecho)) return l; const dias=_recComplejoDias();
   return l.flatMap(r=>{ if(!r||!r.diaComplejo||r.hecho) return [r]; const v=r.vence||TODAY, desde=v>TODAY?v:TODAY, d=dias.find(x=>x>=desde);   // una ida que ya pasó no cuenta: espera la próxima
     return d?[{...r,vence:d}]:[]; }); }catch(_){ return l; } }
-function _recTodosRaw(){ const _outer=!window._presMemo; if(_outer) window._presMemo={}; try{ return _recAplicarComplejo(_recAplicarPosp(_recSecuenciales(_recLinkFotoSuma([..._recSinDupTarea(_recGet()), ..._recCumplesDerivados(), ..._recPartidosDerivados(), ..._recSemanalesDerivados(), ..._recClubesDerivados(), ..._recFechasDerivados(), ..._recNombresDerivados(), ..._recExtraDerivados(), ..._recAtencionesDerivados(), ..._recAuftvDerivados(), ..._recMayorMdDerivados(), ..._recMd1Derivados(), ..._recFifaChkDerivados(), ..._recStatsAufDerivados(), ..._recGolesResDerivados(), ..._recConvJuevesDerivados(), ..._recLlegadasDerivados(), ..._recCoberturaLlegadaDerivados(), ..._recFotosJuvDerivados(), ..._recFilasPresentacionDerivados(), ..._recIdasDerivados(), ..._recPaqueteDerivados(), ..._recPaqueteSeguimientoDerivados(), ..._recHitosDerivados()])))); } finally{ if(_outer) window._presMemo=null; } }
+function _recTodosRaw(){ const _outer=!window._presMemo; if(_outer) window._presMemo={}; try{ return _recAplicarComplejo(_recAplicarPosp(_recSecuenciales(_recLinkFotoSuma([..._recSinDupTarea(_recGet()), ..._recCumplesDerivados(), ..._recPartidosDerivados(), ..._recSemanalesDerivados(), ..._recClubesDerivados(), ..._recFechasDerivados(), ..._recCumpleCalDerivados(), ..._recNombresDerivados(), ..._recExtraDerivados(), ..._recAtencionesDerivados(), ..._recAuftvDerivados(), ..._recMayorMdDerivados(), ..._recMd1Derivados(), ..._recFifaChkDerivados(), ..._recStatsAufDerivados(), ..._recGolesResDerivados(), ..._recConvJuevesDerivados(), ..._recLlegadasDerivados(), ..._recCoberturaLlegadaDerivados(), ..._recFotosJuvDerivados(), ..._recFilasPresentacionDerivados(), ..._recIdasDerivados(), ..._recPaqueteDerivados(), ..._recPaqueteSeguimientoDerivados(), ..._recHitosDerivados()])))); } finally{ if(_outer) window._presMemo=null; } }
 function _recPendientes(){
   // Solo lo que vence hasta el fin de HOY (más los vencidos/atrasados): no se adelanta nada de mañana.
   const lim=new Date(); lim.setHours(23,59,59,999);

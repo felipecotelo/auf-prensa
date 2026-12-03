@@ -1742,7 +1742,13 @@ function gcalRequest(method, path, body) {
 // evento de todo el día.
 // Opcionales (actividades de la Fecha FIFA): colorId, durMin (duración en minutos, por defecto 30), plain:true (no envía descripción,
 // así un PATCH conserva la que ya tenga el evento) y, en eventos de todo el día, queda como «libre» (no ocupa el calendario).
-function buildGcalEventBody({ summary, personas, date, time, colorId, durMin, plain, location }) {
+function buildGcalEventBody({ summary, personas, date, time, colorId, durMin, plain, location, anual }) {
+  // anual:true → cumpleaños: día completo, se repite cada año, libre, color 1 y aviso 15h antes (mismo formato que los que ya están en el Calendar).
+  if (anual) {
+    const d = new Date(date + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1);
+    return { summary: summary || '(sin título)', start: { date }, end: { date: d.toISOString().slice(0, 10) }, recurrence: ['RRULE:FREQ=YEARLY'],
+      transparency: 'transparent', colorId: String(colorId || '1'), reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 900 }] } };
+  }
   const description = (personas && personas.length)
     ? 'Convocados: ' + personas.join(', ') + '\n\nSincronizado automáticamente desde AUF Prensa.'
     : 'Sincronizado automáticamente desde AUF Prensa.';
@@ -1783,11 +1789,19 @@ function buildGcalEventBody({ summary, personas, date, time, colorId, durMin, pl
 app.post('/api/gcal/event', async (req, res) => {
   try {
     if (!GCAL_CALENDAR_ID) { res.status(501).json({ error: 'GOOGLE_CALENDAR_ID no configurado' }); return; }
-    const { gcalEventId, summary, personas, date, time, colorId, durMin, plain, location, customId } = req.body || {};
+    const { gcalEventId, summary, personas, date, time, colorId, durMin, plain, location, customId, anual } = req.body || {};
     if (!date) { res.status(400).json({ error: 'falta date' }); return; }
-    const body = buildGcalEventBody({ summary, personas, date, time, colorId, durMin, plain, location });
+    const body = buildGcalEventBody({ summary, personas, date, time, colorId, durMin, plain, location, anual: !!anual });
+    if (anual) _calAnualCache = null; // que la app vea el cumpleaños nuevo en la próxima lectura
     const calPath = `/calendar/v3/calendars/${encodeURIComponent(GCAL_CALENDAR_ID)}/events`;
     let result;
+    if (anual) {
+      // El iCal que lee la app puede atrasarse horas: antes de crear un cumpleaños se busca en la API si ya hay uno con ese título.
+      const q = await gcalRequest('GET', `${calPath}?q=${encodeURIComponent(body.summary)}&maxResults=20`);
+      const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+      const ya = (q.items || []).find(e => e.status !== 'cancelled' && norm(e.summary) === norm(body.summary));
+      if (ya) { res.json({ ok: true, id: ya.id, yaEstaba: true }); return; }
+    }
     if (customId) {
       // Id determinista (a-v y 0-9, 5+ caracteres): crear o actualizar el MISMO evento sin duplicar, aunque dos pestañas lo pidan a la vez.
       // Si ya existe (409) o quedó cancelado, se actualiza en el lugar y se vuelve a confirmar.

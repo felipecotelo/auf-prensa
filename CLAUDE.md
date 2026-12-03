@@ -59,6 +59,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 ## Cumpleaños y fechas históricas
 - La app avisa de todo cumpleaños con fecha cargada. Se saluda en redes solo a Leyendas o a quien estuvo convocado en una de las 2 últimas listas de la Mayor (`_saludoAplica`); los ex DT se ven pero no se saludan.
 - Todo reservado de la Mayor necesita ficha, fecha confirmada y cumpleaños en el Calendar (lo controla una tarea local diaria).
+- **Todas las Leyendas tienen que estar en el Calendar** (Felipe, 03/12/2026), igual que los convocados de las 2 últimas listas y los reservados: «Cumpleaños Nombre», día completo, cada año, color 1, libre, aviso 15h antes. Quien se suma como Leyenda (`LEGENDS_BASE` o `auf4_legends`) lleva su evento en el mismo momento. Control automático en la app (`_cumpleCalControl`, cada vez que lee el Calendar): crea solo lo que falta y, si no puede, deja un recordatorio. Ex DT: aparte, no entran en el control.
 
 ## Fuentes
 - FIFA API (Mundiales juveniles): `api.fifa.com/api/v3/calendar/matches`, `live/football/{comp}/{season}/{stage}/{match}`, `timelines/...`.
