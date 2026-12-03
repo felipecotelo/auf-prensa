@@ -10306,6 +10306,7 @@ function _recSemanalesDerivados(){
       const T=_recSumarDias(S,-3), ini=_recSumarDias(S,1), fin=_recSumarDias(S,7);
       _REC_CONVJ_CATS.forEach(([ck,lbl])=>{
         if((manual[`convj|${ck}|${T}`]||{}).no) return;
+        if((manual[`convs|ent|${T}`]||{}).hecho&&!_recConvMarcadas(T,manual).includes(ck)) return; // Felipe marcó que esa semana no entrena
         if(_recEnTorneo(ck,ini,fin)) return; // en el Mundial no hay convocatorias semanales
         if(_recConvCargada(ck,ini,fin)) return;
         const id=`sem|conv|${ck}|${S}`, mn=manual[id]||{};
@@ -10511,6 +10512,22 @@ function _juvUltimoEntreno(cat){
     return u;
   }catch(e){ return ''; }
 }
+// Cadena de la convocatoria semanal juvenil (Felipe, 03/12/2026), una por jueves:
+//  1) «Consultar la actividad de juveniles de la semana que viene» (convs|act|T)
+//  2) «Marcar qué categorías entrenan la semana que viene» (convs|ent|T): Felipe toca las categorías que entrenan (auf4_rec_manual[id].cats) y tilda.
+//     Las que no marca no aparecen más. Una categoría en torneo (REC_SIN_CONV_TORNEO) no se ofrece; una con la convocatoria de esa semana ya cargada viene marcada.
+//  3) «Pedir la convocatoria de la sub-X» (convp|k|T): si la convocatoria vigente sigue entrenando después del jueves, sale recién el último día de entrenamiento. Se da por hecha sola si ya está cargada en la app.
+//  4) «Publicar la convocatoria de la semana que viene: sub-X» (convj|k|T, el id de siempre).
+function _recConvSemana(T){ const lun=_recSumarDias(T,4), dom=_recSumarDias(T,10); return {lun,dom,cats:_REC_CONVJ_CATS.filter(([k])=>!_recEnTorneo(k,lun,dom))}; }
+function _recConvMarcadas(T,manual){
+  const {lun,dom,cats}=_recConvSemana(T), mn=(manual||stor.get('auf4_rec_manual',{}))[`convs|ent|${T}`]||{}, el=Array.isArray(mn.cats)?mn.cats:[];
+  return cats.filter(([k])=>el.includes(k)||_recConvCargada(k,lun,dom)).map(([k])=>k);
+}
+window._recConvEntToggle=function(T,k){
+  const man=stor.get('auf4_rec_manual',{}), id=`convs|ent|${T}`, cur={...(man[id]||{})}, el=Array.isArray(cur.cats)?cur.cats.slice():[];
+  const i=el.indexOf(k); if(i>=0) el.splice(i,1); else el.push(k); cur.cats=el; man[id]=cur; stor.set('auf4_rec_manual',man);
+  window._recCacheTodos=null; if(typeof renderInicio==='function') renderInicio(); if(typeof _recDockRender==='function') _recDockRender();
+};
 function _recConvJuevesDerivados(){
   const out=[];
   try{
@@ -10518,13 +10535,20 @@ function _recConvJuevesDerivados(){
     const dow=new Date(TODAY+'T12:00:00').getDay(), jue=_recSumarDias(TODAY,-((dow-4+7)%7));
     [jue,_recSumarDias(jue,7)].forEach(T=>{
       if(T<TODAY?T<_recSumarDias(TODAY,-4):false) return; // el del jueves pasado se ve hasta el lunes
-      const lun=_recSumarDias(T,4), dom=_recSumarDias(T,10), f=d=>d.split('-').reverse().slice(0,2).join('/');
-      _REC_CONVJ_CATS.forEach(([k,lbl])=>{
-        if(_recEnTorneo(k,lun,dom)) return; // en el Mundial no hay convocatorias semanales
+      const {lun,dom,cats}=_recConvSemana(T), f=d=>d.split('-').reverse().slice(0,2).join('/'), sem=`Semana del ${f(lun)} al ${f(dom)}`;
+      if(!cats.length) return;
+      const grupo=`convs|${T}`, m1=manual[`convs|act|${T}`]||{}, m2=manual[`convs|ent|${T}`]||{};
+      out.push({id:`convs|act|${T}`,titulo:'Consultar la actividad de juveniles de la semana que viene',detalle:sem,vence:T,hora:'10:00',etiqueta:'Juveniles',secuencial:true,grupo,orden:1,hecho:!!m1.hecho,hechoEn:m1.hecho?m1.hechoEn:null});
+      const fuera=_REC_CONVJ_CATS.filter(([k])=>!cats.some(c=>c[0]===k)).map(([k,lbl])=>lbl+': '+REC_SIN_CONV_TORNEO[k].nombre);
+      out.push({id:`convs|ent|${T}`,convEnt:T,derivado:true,titulo:'Marcar qué categorías entrenan la semana que viene',detalle:sem+' · tocá las que entrenan y tildá'+(fuera.length?' · '+fuera.join(' · '):''),vence:T,hora:'10:00',etiqueta:'Juveniles',secuencial:true,grupo,orden:2,hecho:!!m2.hecho,hechoEn:m2.hecho?m2.hechoEn:null});
+      if(!m2.hecho) return; // los pasos 3 y 4 recién cuando Felipe marcó quién entrena
+      const marc=_recConvMarcadas(T,manual);
+      cats.filter(([k])=>marc.includes(k)).forEach(([k,lbl])=>{
+        const g=`convc|${k}|${T}`, ult=_juvUltimoEntreno(k), vence=(ult&&ult>T&&ult<lun)?ult:T, cargada=_recConvCargada(k,lun,dom);
+        const i3=`convp|${k}|${T}`, m3=manual[i3]||{}, h3=!!m3.hecho||cargada;
+        out.push({id:i3,titulo:`Pedir la convocatoria de la ${lbl.toLowerCase()}`,detalle:`${sem} · la manda Gerencia Deportiva`+(vence>T?` · la vigente entrena hasta el ${f(vence)}`:''),vence,hora:'10:00',etiqueta:lbl,secuencial:true,grupo:g,orden:1,hecho:h3,hechoEn:h3?(m3.hechoEn||new Date().toISOString()):null});
         const id=`convj|${k}|${T}`, mn=manual[id]||{};
-        // Felipe (03/12/2026): si la convocatoria vigente sigue entrenando después del jueves, el aviso sale recién el último día de entrenamiento.
-        const ult=_juvUltimoEntreno(k), vence=(ult&&ult>T&&ult<lun)?ult:T;
-        out.push({id,titulo:`Publicar la convocatoria de la semana que viene: ${lbl.toLowerCase()}${mn.no?' · no hay':''}`,detalle:`Semana del ${f(lun)} al ${f(dom)} · la manda Gerencia Deportiva · si no entrenan, tocá «no hay»`,vence,hora:'10:00',etiqueta:lbl,derivado:true,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
+        out.push({id,titulo:`Publicar la convocatoria de la semana que viene: ${lbl.toLowerCase()}${mn.no?' · no hay':''}`,detalle:`${sem} · si al final no entrenan, tocá «no hay»`,vence,hora:'10:00',etiqueta:lbl,derivado:true,secuencial:true,grupo:g,orden:2,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
       });
     });
   }catch(e){ console.warn('recordatorios de convocatorias del jueves:',e); }
@@ -11233,6 +11257,7 @@ function _recNoAplicaBtn(r,hecho){
   if(r.fnacCat&&!hecho) return `<button data-n="${String(r.fnacCat)}" onclick="_fnacModal(this.dataset.n)" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">cargar</button>`;
   if(r.clubRaw&&!hecho) return `<button data-n="${String(r.clubRaw).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="_clubResolverModal(this.dataset.n)" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">resolver</button>`;
   if(r.nomPend&&!hecho) return `<button data-n="${String(r.nomPend).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="_nombreResolverModal(this.dataset.n)" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">resolver</button>`;
+  if(r.convEnt&&!hecho){ const T=r.convEnt, marc=_recConvMarcadas(T); return `<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${_recConvSemana(T).cats.map(([k,lbl])=>{ const on=marc.includes(k); return `<button onclick="event.stopPropagation();window._recConvEntToggle('${T}','${k}')" title="${on?'Entrena: tocá para sacarla':'Tocá si entrena'}" style="border:1px solid #0EA5E9;background:${on?'#0EA5E9':'none'};color:${on?'#fff':'#0369A1'};cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap">${on?'✓ ':''}${lbl}</button>`; }).join('')}</span>`; }
   if(/^convj\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id)}" onclick="window._recNoHay(this.dataset.id)" title="Esa semana no entrenan: se da por resuelto" style="border:1px solid #F59E0B;background:none;color:#B45309;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">no hay</button>`;
   if(/^escr\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="window._recNoHay(this.dataset.id)" title="No lo voy a hacer: se saca de recordatorios" style="border:none;background:none;color:var(--hint);cursor:pointer;font-size:9.5px;font-weight:700;text-decoration:underline;padding:0 2px">cancelar</button>`;
   if(/^cubl\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="window._recNoHay(this.dataset.id)" title="No se cubrió: se da por resuelto y no salen las publicaciones" style="border:none;background:none;color:var(--hint);cursor:pointer;font-size:9.5px;font-weight:700;text-decoration:underline;padding:0 2px">no se cubrió</button>`;
@@ -11791,9 +11816,10 @@ window._recNoAplica=function(id){
 window._recHecho=function(id){
   const _mc=String(id).match(/^cov(pub|link)\|([a-z0-9]+)\|(\d{4}-\d{2}-\d{2})$/);
   if(_mc){ window._covSetDesdeRec(_mc[1],_mc[2],_mc[3]); const n=document.getElementById('rec-noti'); if(n) n.remove(); if(typeof renderInicio==='function') renderInicio(); return; }
-  if(/^(alin|ficha|pub|sem|bebes|tv[1-6]|tw6?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|hito)\|/.test(String(id))){
+  if(/^(alin|ficha|pub|sem|bebes|tv[1-6]|tw6?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|hito)\|/.test(String(id))){
     const man=stor.get('auf4_rec_manual',{}), cur=man[id]||{};
-    man[id]= cur.hecho ? {} : {hecho:true,hechoEn:new Date().toISOString()};
+    const keep=Array.isArray(cur.cats)?{cats:cur.cats}:{}; // «qué categorías entrenan» se conserva al tildar/destildar
+    man[id]= cur.hecho ? keep : {...keep,hecho:true,hechoEn:new Date().toISOString()};
     stor.set('auf4_rec_manual',man);
     const n=document.getElementById('rec-noti'); if(n) n.remove();
     // Llegadas, reels y avisos de hoy: solo se repinta el panel de recordatorios (repintar todo Inicio tardaba ~1 s por tilde).
