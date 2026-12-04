@@ -1986,6 +1986,7 @@ table.gt tr.uy td:last-child{border-radius:0 12px 12px 0}
 @media(max-width:700px){.ly-row{grid-template-columns:1fr 60px 50px;}.ly-rr,.ly-rm{grid-column:1/-1}.ly-rh .ly-rr,.ly-rh .ly-rm{display:none}}
 .ly-vid{text-decoration:none;display:inline-flex}.ly-vid button{border:none;background:none;color:inherit;cursor:pointer;font-size:14px;padding:0 0 0 4px}
 .fx-vids{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}.fx-vid{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 13px;border-radius:999px;border:1px solid rgba(252,211,77,.5);background:rgba(252,211,77,.08);color:#FCD34D;font-size:11.5px;font-weight:700;text-decoration:none}.fx-vid:hover{background:rgba(252,211,77,.18)}
+.pz-vids{display:flex;flex-direction:column;align-items:center;gap:6px;margin-top:10px}.pz-vid{display:inline-flex;align-items:center;gap:4px}.pz-vid .ly-yts{margin:0}.pz-vid button{border:none;background:none;color:rgba(255,255,255,.55);cursor:pointer;font-size:14px;padding:0 2px}.pz-vin{width:100%;box-sizing:border-box;padding:6px 9px;border:1px solid rgba(255,255,255,.2);border-radius:8px;background:rgba(255,255,255,.06);color:#fff;font-size:11px;outline:none}
 .ly-yts{display:flex!important;flex-wrap:wrap;gap:8px;margin:7px 0 6px}.ly-yts .ly-yt{margin-left:0;vertical-align:baseline}
 .ly-yt{display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;width:148px;margin-left:8px;padding:2px 8px;white-space:nowrap;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#E8EDF5;font-family:'Inter',sans-serif;font-size:9px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;text-decoration:none;vertical-align:3px;line-height:1.5;transition:border-color .15s,background .15s}.ly-yt svg{display:block;flex:none}.ly-yt:hover{border-color:#FF5A4F;background:rgba(255,0,0,.14);color:#fff}
 #nav-l2.tabs.ca-gold .tab.active{color:#fff;text-shadow:0 1px 2px rgba(90,60,0,.55);background:linear-gradient(180deg,#FDE68A,#FACC15 60%,#EAB308);border-color:#FDE68A;font-weight:800}#nav-l2.tabs.ca-gold .tab.active i{opacity:1;color:#fff}#nav-l2.tabs.ca-gold .tab:hover:not(.active){color:#FDE68A}
@@ -42668,6 +42669,10 @@ function _amistPatch(cat, year, id, fn){
   const m = list.find(m=>m.id===id); if(!m) return;
   fn(m); _saveAmistosos(cat, year, list); _amistRerender(cat, year);
 }
+// Links de YouTube del partido (HL / Partido completo), uno de cada uno; vacío = se saca (Felipe, 4/12/2026)
+window._amistVideoSet=function(cat,year,id,tit,inp){ const url=String((inp&&inp.value)||'').trim(); if(url&&!/^https?:\/\//i.test(url)){ if(inp) inp.focus(); return; }
+  const lim=url.replace(/[?&]si=[^&]*/,'').replace(/&list=[^&]*/,'').replace(/&index=\d+/,'');
+  _amistPatch(cat,year,id,m=>{ const v=(Array.isArray(m.videos)?m.videos:[]).filter(x=>window._lcVidEt(x.titulo)!==window._lcVidEt(tit)); if(lim) v.push({titulo:tit,url:lim}); m.videos=v; }); };
 // Suspendido: el partido sigue cargado pero no cuenta para recordatorios, «Hoy en Selección» ni TV de hoy (Felipe, 16/11/2026).
 window._amistToggleSuspendido = function(cat, year, id){
   _amistPatch(cat, year, id, m=>{ if(m.suspendido) delete m.suspendido; else m.suspendido = true; });
@@ -43320,6 +43325,10 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
               ${fechaFmt?`<b>${fechaFmt}</b>`:''}${leg!==2&&_amistHorasTxt(m)?` · ${_amistHorasTxt(m)}`:(horaSrc?` · ${horaSrc}`:'')}${lugarSrc&&!(leg!==2&&_amistHorasTxt(m)&&lugarSrc===m.paisSede)?`<br>${lugarSrc}`:''}
             </div>
             ${m.compId==='mundial-sub15-2026'||m.tv==='none'||m.yt?_tvHtml(m.compId,m):''}
+            ${(m.auftv||(m.videos||[]).length)&&leg!==2?(()=>{ const V=m.videos||[], de=t=>V.find(x=>window._lcVidEt(x.titulo)===t);
+              return `<div class="pz-vids">${[['HL','Link del HL'],['Partido completo','Link del partido completo']].map(([t,ph])=>{ const v=de(t);
+                return v?`<span class="pz-vid">${window._vidChipsHtml([v])}<button type="button" title="Sacar el link" onclick="_amistVideoSet('${cat}','${year}',${m.id},'${t}',null)">×</button></span>`
+                       :`<input type="url" class="pz-vin" placeholder="${ph} (YouTube)" onchange="_amistVideoSet('${cat}','${year}',${m.id},'${t}',this)">`; }).join('')}</div>`; })():''}
             <div style="display:flex;gap:6px;align-items:center;margin-top:10px">
               <input id="amist-res-gl${sfx}-${m.id}-orig" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2"
                 value="${gl!==null?gl:''}" placeholder="–"
@@ -43685,7 +43694,7 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
         <div class="jm-card${_pkCls}${m.suspendido?' susp':''}${(hasRes&&!m.esIdaYVuelta)?' jm-res':''}" style="--cat:${(hasRes&&!m.esIdaYVuelta)?_rcL(penDecides?m.penGLocal:gl,penDecides?m.penGRival:gr):_catCol(cat)}" onclick="_amistOpenDetail(${m.id})">
           <span class="pz-d"><b>${_dayJ}</b><span>${_mesJ}</span></span>
           <span class="jm-esc">${_escudoSeleccion(m.rival,30)}</span>
-          <span class="jm-mt"><b>Uruguay vs. <em${/^\s*(a|por)\s+(definir|confirmar)\s*$/i.test(String(m.rival||''))?' style="color:#FB923C"':''}>${/^\s*(a|por)\s+(definir|confirmar)\s*$/i.test(String(m.rival||''))?String(m.rival).trim().toLowerCase():m.rival}</em>${ivBadge}${auftvBadge}</b><span>${_subJ||'&nbsp;'}${_fdif}</span></span>
+          <span class="jm-mt"><b>Uruguay vs. <em${/^\s*(a|por)\s+(definir|confirmar)\s*$/i.test(String(m.rival||''))?' style="color:#FB923C"':''}>${/^\s*(a|por)\s+(definir|confirmar)\s*$/i.test(String(m.rival||''))?String(m.rival).trim().toLowerCase():m.rival}</em>${ivBadge}${auftvBadge}</b>${window._vidChipsHtml(m.videos)}<span>${_subJ||'&nbsp;'}${_fdif}</span></span>
           ${(!hasRes&&!m.esIdaYVuelta&&(m.compId==='mundial-sub15-2026'||m.tv==='none'||m.yt))?_rightJ.replace(/<\/span>$/,_tvHtml(m.compId,m)+'</span>'):_rightJ}
           <span class="jm-bts"><button class="jm-sp${m.suspendido?' on':''}" onclick="event.stopPropagation();_amistToggleSuspendido('${cat}','${year}',${m.id})" title="${m.suspendido?'Suspendido (tocá para reactivarlo)':'Marcar el partido como suspendido'}"><i class="ti ti-ban"></i></button>
           <button class="jm-ck${m.confirmado?' on':''}" onclick="event.stopPropagation();_amistToggleConfirmado('${cat}','${year}',${m.id})" title="${m.confirmado?'Confirmado — cuenta para las estadísticas (tocá para deshacer)':'Confirmar partido para que cuente en las estadísticas'}"><i class="ti ti-check"></i></button></span>
@@ -51758,6 +51767,9 @@ window.renderCopaAmerica2028=function(id){
     </div></div>`;
   const nv=document.getElementById('nav-l2'); if(nv) nv.classList.add('ca-gold');
 };
+// Links de YouTube de un partido (HL y partido completo, Felipe 4/12/2026): mismas pastillas que Leyendas Celestes (ly-yt), primero el partido completo.
+window._vidChipsHtml=function(vids){ const V=(vids||[]).filter(v=>v&&v.url); if(!V.length) return ''; const e=x=>String(x==null?'':x).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  return `<span class="ly-yts">${V.slice().sort((p,q)=>(/completo/i.test(q.titulo||'')?1:0)-(/completo/i.test(p.titulo||'')?1:0)).map(vd=>`<a class="ly-yt" href="${e(vd.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="${e(vd.titulo||'Video')} · mirar en YouTube (AUFtv)"><svg viewBox="0 0 20 14" width="15" height="11" aria-hidden="true"><rect width="20" height="14" rx="4" fill="#FF0000"/><path d="M8 4l5 3-5 3z" fill="#fff"/></svg>${e(window._lcVidEt(vd.titulo))}</a>`).join('')}</span>`; };
 window._lcVidEt=function(t){ t=String(t||'').trim(); if(/^(res|hl|highlight)/i.test(t)) return 'HL'; if(/completo/i.test(t)) return 'Partido completo'; return t||'Video'; };
 window._lcFotoDe=function(n){ try{ const f=(window._getPhotoByName&&window._getPhotoByName(n))||((typeof JUGADORES!=='undefined'&&JUGADORES[n]&&JUGADORES[n].foto)||''); if(f) return f;
       // DT con ficha en Técnicos/Estructura: misma foto que la búsqueda
