@@ -10275,7 +10275,8 @@ function _recPartidosDerivados(){
             ['tw6',180,'Enviar por Whatsapp el link del tuit del informe '+lbl,_recResTxt(m),false,false],
           ];
           // Goles de amistosos con AUFtv (Felipe, 2/11/2026): igual hay que conseguir el video del gol, mandarlo a hacer y publicarlo. No salen si Uruguay no hizo goles.
-          if(D>='2026-10-29' && !m.compId && !m.oficial && !(m.gLocal!=null && Number(m.gLocal)===0)){
+          // Desde el 4/12/2026 (Felipe: «no sabés ni si hubo goles»): salen recién con el resultado cargado y si Uruguay hizo goles.
+          if(D>='2026-10-29' && !m.compId && !m.oficial && (D>='2026-12-04' ? (m.gLocal!=null && Number(m.gLocal)>0) : !(m.gLocal!=null && Number(m.gLocal)===0))){
             const _gde=_recGolDe(m);
             pasos.push(['gol1',150,'Conseguir el video '+_gde+' ('+lbl+')','Partido '+fD+' · amistoso con AUFtv · se saca de la transmisión',false,false],
                        ['gol2',240,'Mandar a hacer el clip para redes '+_gde+' ('+lbl+')','Partido '+fD+' · amistoso con AUFtv',false,false],
@@ -10288,9 +10289,16 @@ function _recPartidosDerivados(){
             const _prev={tv1:'18:00',tv2:'18:30',tv3:'19:00'};
             const id=k+'|'+uid, mn=manual[id]||{}, dt=_prev[k]?{vence:_recSumarDias(D,-1),hora:_prev[k]}:en(off);
             // Cadena (Felipe, 3/12/2026): primero solo «Conseguir la alineación»; al tildarlo (o con los titulares ya cargados) aparecen juntos «Cargar en la app» y «Mandar a diseñar». Mismo mecanismo que la cadena de Juveniles (_recSecuenciales).
-            const _cad={tv1:1,tv2:2,tv3:2}[k];
+            // «Publicar la alineación» (tv4) va detrás de «Mandar a diseñar» desde el 4/12/2026 (Felipe: antes del partido, lo único a la vista es «Conseguir la alineación»).
+            const _cad={tv1:1,tv2:2,tv3:2,...(D>='2026-12-04'?{tv4:3}:{})}[k];
+            // Post-partido (Felipe, 4/12/2026: «ni terminó el partido, de hecho ni empezó»): no aparecen desde la mañana sino a su hora (`alVencer`, como los de Juveniles),
+            // y en cadena: «Publicar informe» recién con el resultado cargado y «Enviar el link del tuit» recién con el informe publicado.
+            const _post={tv5:1,tv6:2,tw6:3}[k], _gol={gol1:1,gol2:2,gol3:3}[k];
             out.push({id,titulo:tit,detalle:det,vence:dt.vence,hora:dt.hora,etiqueta:metaCat(cat),importante:true,orden:i+1,
               ...(_cad?{secuencial:true,grupo:'tvali|'+uid,orden:_cad}:{}),
+              ...(_post&&D>='2026-12-04'?{secuencial:true,grupo:'tvpost|'+uid,orden:_post}:{}),
+              ...(_gol&&D>='2026-12-04'?{secuencial:true,grupo:'gol|'+uid,orden:_gol}:{}),
+              ...(!pre?{alVencer:true}:{}),
               hecho:!!auto||!!mn.hecho,hechoEn:(!auto&&mn.hecho)?mn.hechoEn:null});
           });
           return;
@@ -10307,23 +10315,23 @@ function _recPartidosDerivados(){
           const _hm=(String(m.hora||'').match(/(\d{1,2}):(\d{2})\s*h?\s*\(UY\)/i)||String(m.hora||'').match(/(\d{1,2}):(\d{2})/));
           let _vF=D, _hF='22:00';
           if(_hm){ let mins=parseInt(_hm[1],10)*60+parseInt(_hm[2],10)+(m.compId==='mundial-sub15-2026'?60:120); if(mins>=1440){ mins-=1440; _vF=_recSumarDias(D,1); } _hF=String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0'); }
-          out.push({id,titulo:'Cargar resultado final '+(m.compId==='wc17-2026'?'':'e informe ')+lbl+' a la app',detalle:'Partido '+D.split('-').reverse().join('/')+' · al terminar · resultado, titulares, capitán, DT, ingresos y goles',vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,
+          out.push({id,titulo:'Cargar resultado final '+(m.compId==='wc17-2026'?'':'e informe ')+lbl+' a la app',detalle:'Partido '+D.split('-').reverse().join('/')+' · al terminar · resultado, titulares, capitán, DT, ingresos y goles',vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,...(D>='2026-12-04'?{secuencial:true,grupo:'post|'+uid,orden:1}:{}),
             hecho:completa||!!mn.hecho,hechoEn:(!completa&&mn.hecho)?mn.hechoEn:null});
           const idp='pub|'+uid, mp=manual[idp]||{};
           if(m.compId!=='wc17-2026') // Mundial Sub-17: no hay informe post-partido (Felipe, 18/11/2026)
-          out.push({id:idp,titulo:'Publicar informe de partido '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+' · al terminar el partido, con el resultado y la ficha cargados',vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,
+          out.push({id:idp,titulo:'Publicar informe de partido '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+' · al terminar el partido, con el resultado y la ficha cargados',vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,...(D>='2026-12-04'?{secuencial:true,grupo:'post|'+uid,orden:2}:{}),
             hecho:!!mp.hecho,hechoEn:mp.hecho?mp.hechoEn:null});
           const idw='tw|'+uid, mw=manual[idw]||{}, w2=_recMasMin(_vF,_hF,30);
           if(D>='2026-10-29' && m.compId!=='wc17-2026') // el aviso de enviar el tuit rige desde el 29/10/2026 (lo anterior ya se resolvió); el Mundial Sub-17 no tiene informe
-          out.push({id:idw,titulo:'Enviar por Whatsapp el link del tuit del informe '+lbl,detalle:_recResTxt(m),vence:w2.vence,hora:w2.hora,etiqueta:metaCat(cat),alVencer:true,
+          out.push({id:idw,titulo:'Enviar por Whatsapp el link del tuit del informe '+lbl,detalle:_recResTxt(m),vence:w2.vence,hora:w2.hora,etiqueta:metaCat(cat),alVencer:true,...(D>='2026-12-04'?{secuencial:true,grupo:'post|'+uid,orden:3}:{}),
             hecho:!!mw.hecho,hechoEn:mw.hecho?mw.hechoEn:null});
           // Amistosos juveniles que NO van por AUFtv (Felipe, 30/10/2026): pedir el video de los goles → mandar a hacer el clip para redes → publicarlo.
           // No salen si ya se sabe que Uruguay no hizo goles (0 a favor).
-          if(D>='2026-10-29' && !m.compId && !m.oficial && !(m.gLocal!=null && Number(m.gLocal)===0)){ // rige desde el 29/10/2026 (lo anterior ya se resolvió)
+          if(D>='2026-10-29' && !m.compId && !m.oficial && (D>='2026-12-04' ? (m.gLocal!=null && Number(m.gLocal)>0) : !(m.gLocal!=null && Number(m.gLocal)===0))){ // rige desde el 29/10/2026 (lo anterior ya se resolvió); desde el 4/12/2026, solo con el resultado cargado y goles de Uruguay
             const _gd='Partido '+D.split('-').reverse().join('/')+' · amistoso sin AUFtv'+((m.gLocal!=null&&m.gRival!=null)?' · '+m.gLocal+'–'+m.gRival:'');
             [['gol1','Pedir video '+_recGolDe(m)+' ('+lbl+')',30],['gol2','Mandar a hacer clip para redes '+_recGolDe(m)+' ('+lbl+')',90],['gol3','Publicar clip '+_recGolDe(m)+' ('+lbl+')',180]].forEach(([k,tit,mm])=>{
               const idg=k+'|'+uid, mg=manual[idg]||{}, wg=_recMasMin(_vF,_hF,mm);
-              out.push({id:idg,titulo:tit,detalle:_gd,vence:wg.vence,hora:wg.hora,etiqueta:metaCat(cat),hecho:!!mg.hecho,hechoEn:mg.hecho?mg.hechoEn:null});
+              out.push({id:idg,titulo:tit,detalle:_gd,vence:wg.vence,hora:wg.hora,etiqueta:metaCat(cat),alVencer:true,...(D>='2026-12-04'?{secuencial:true,grupo:'gol|'+uid,orden:+k.slice(3)}:{}),hecho:!!mg.hecho,hechoEn:mg.hecho?mg.hechoEn:null});
             });
           }
         }
