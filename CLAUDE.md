@@ -46,6 +46,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - Marcas de estado en la convocatoria semanal juvenil: pestaña de color pegada arriba de la ficha (`fx-llam`). Existentes: TRABAJARÁN CON LA SUB-17, INVITADO A ENTRENAR, FUERA DE LA LISTA, NO LO CEDE SU CLUB (`noCedido`, naranja), SE SUMÓ MÁS TARDE (`sumoTarde`), SE LESIONÓ (`seLesiono`, solo puntual). Un lesionado común lleva solo el borde rojo.
 - Convocatoria semanal juvenil = cadena de los jueves (Felipe, 03/12/2026): 1) consultar la actividad de la semana que viene, 2) marcar qué categorías entrenan (las no marcadas no aparecen más), 3) pedir la convocatoria, 4) publicarla. Usa el contexto: categorías en torneo (`REC_SIN_CONV_TORNEO`) no se ofrecen; si la vigente sigue entrenando después del jueves, el paso 3 sale el último día de entrenamiento.
 - Recordatorios «día de Complejo» (`diaComplejo:true`, 03/12/2026): aparecen recién el primer día, desde hoy, con una ida marcada en el Calendar personal (eventos «Complejo AM/PM», `complejoDias` de `/api/mis-idas`); sin ida marcada no se muestran.
+- Categorías en negrita automática (04/12/2026): en Tareas y en el detalle de recordatorios, «sub-XX» se muestra en negrita al renderizar (`_catBold`, solo visual, no se guarda).
 - Panel Recordatorios de Inicio: queda blanco. Recordatorios con titular de una línea y acotación mínima; el día del partido en el título solo si el aviso llega con más de 1 día de anticipación.
 
 ## Calendar «Selección | Planificación»
