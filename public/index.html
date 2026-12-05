@@ -2181,7 +2181,14 @@ table.gt tr.uy td:last-child{border-radius:0 12px 12px 0}
 .pz-pro .pz-pl-t-sub{background:rgba(134,239,172,.16);color:#86EFAC}
 .pz-pl-t-out,.pz-pro .pz-pl-t-out{background:rgba(248,113,113,.16);color:#F87171}
 .pz-pl-por{max-width:150px;font-size:11px;padding:3px 6px;border-radius:8px;border:1px solid rgba(248,113,113,.5);background:#1b1220;color:#FCA5A5;outline:none;cursor:pointer;display:none;position:absolute;right:0;top:100%;z-index:30;box-shadow:0 8px 20px rgba(0,0,0,.5)}
-.pz-pl-tg{position:relative}.pz-pl-tg:hover .pz-pl-por,.pz-pl-por:focus{display:block}
+.pz-pl-tg{position:relative}.pz-pl-tg:hover>.pz-pl-por,.pz-pl-por:focus{display:block}
+.pz-dur{display:flex;align-items:center;gap:6px;margin-top:10px;cursor:pointer}.pz-dur span{flex:1;font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:rgba(239,243,248,.5)}
+.pz-dur select{font-size:11px;font-weight:700;padding:3px 6px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#F4F7FB;outline:none;cursor:pointer}
+/* Reingresos (04/12/2026): cada vuelta a la cancha = chip ↻ + minuto, con su propio «por…» al pasar el cursor */
+.pz-pl-reg{display:inline-flex;align-items:center;gap:2px;flex:0 0 auto}.pz-pl-reg:hover>.pz-pl-por{display:block}.pz-pl-tg:has(.pz-pl-reg:hover)>.pz-pl-por{display:none}
+.pz-pl-reb,.pz-pl-rex{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:16px;height:16px;padding:0;border-radius:999px;border:1px solid rgba(134,239,172,.35);background:rgba(134,239,172,.08);color:#86EFAC;cursor:pointer;font-size:10px;line-height:1}
+.pz-pl-rex{border-color:transparent;background:none;color:rgba(248,113,113,.7);width:12px}
+.pz-pl-reb i,.pz-pl-rex i{font-size:10px}
 .pz-pro .pz-pl-t-gol{background:rgba(56,189,248,.14);color:#7DD3FC}
 .pz-pro .pz-pl-t-les{background:rgba(252,165,165,.14);color:#FCA5A5}
 .pz-pro .pz-pl-t-c{background:rgba(255,255,255,.07)}
@@ -7637,7 +7644,13 @@ function cloudPushDebounced(key,value,opts){
 // caso NO pisamos, para no perder de vuelta algo que estaba bien local. Así se perdió
 // contenido más de una vez sin que ningún push "malo" haya ocurrido: el pull/poll en
 // vivo lo hacía por su cuenta, sin ningún guard.
+// Grafías corregidas (04/12/2026): «Yuri Oyarzo» → «Yury Oyarzo». Los datos guardados con la grafía vieja (Pizarra, convocatorias…)
+// se unifican al bajarlos y al abrir, así un mismo jugador no aparece dos veces (titular con una grafía y en el banco con la otra).
+var _NOM_RENOMBRES={'Yuri Oyarzo':'Yury Oyarzo'};
+function _aplicaRenombres(str){ if(typeof str!=='string') return str; for(const a in _NOM_RENOMBRES){ if(str.indexOf(a)>=0) str=str.split(a).join(_NOM_RENOMBRES[a]); } return str; }
+try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(!k||!k.startsWith('auf4_')) continue; const v=localStorage.getItem(k); const n=_aplicaRenombres(v); if(n!==v) localStorage.setItem(k,n); } }catch(_){}
 function _safeLocalOverwrite(key,newValueStr){
+  newValueStr=_aplicaRenombres(newValueStr);
   try{
     // El calendario de «Hoy en Selección» lo escribe la tarea programada y se achica a propósito
     // (descarta los días pasados): el guard de «no pisar lo que achica» lo dejaba clavado en cada
@@ -42039,12 +42052,11 @@ window._mundResumenVivoLoad=async function(cid){
         const gol={}; let ec=0; lst.forEach(x=>Object.entries(x.goles||{}).forEach(([n,c])=>{ if(n==='__EC__') ec+=c; else gol[n]=(gol[n]||0)+c; }));
         const am={}, ro={}; lst.forEach(x=>(x.tarjetas||[]).forEach(t=>{ const o=t.col==='r'||t.col==='ra'?ro:am; o[t.nom]=(o[t.nom]||0)+1; }));
         // minutos: titular 90 (o hasta que salió), suplente desde que entró; cambio sin minuto = entretiempo (FIFA lo marca en el período de descanso)
-        const mins={}, pjN={}, usados=new Set(), sm=v=>{ const n=parseInt(String(v==null?'':v),10); return isNaN(n)?45:Math.min(n,90); };
-        lst.forEach(x=>{ const st=Object.values(((x.lineup||{}).starters)||{}).filter(Boolean), sal={}; (x.subs||[]).forEach(sb=>{ if(sb.por) sal[sb.por]=sm(sb.min); });
-          st.forEach(n=>{ usados.add(n); pjN[n]=(pjN[n]||0)+1; mins[n]=(mins[n]||0)+(sal[n]!=null?sal[n]:90); });
-          (x.subs||[]).forEach(sb=>{ if(!sb.nom) return; usados.add(sb.nom); pjN[sb.nom]=(pjN[sb.nom]||0)+1; mins[sb.nom]=(mins[sb.nom]||0)+(sal[sb.nom]!=null?sal[sb.nom]:90)-sm(sb.min); }); });
+        // (04/12/2026) con duración propia del partido (m.dur) y reingresos: cada tramo en cancha suma (_amistMinutos)
+        const mins={}, pjN={}, usados=new Set();
+        lst.forEach(x=>{ Object.entries(window._amistMinutos(x)).forEach(([n,v])=>{ usados.add(n); pjN[n]=(pjN[n]||0)+1; mins[n]=(mins[n]||0)+v; }); });
         const av=n=>{ const f=window._juvGetPhoto&&window._juvGetPhoto(n); const ini=String(n).split(/\s+/).map(w=>w[0]).slice(0,2).join(''); return f?`<img class="mr-av" src="${f}" alt="">`:`<span class="mr-av">${esc(ini)}</span>`; };
-        const maxPos=lst.length*90;
+        const maxPos=lst.reduce((t,x)=>t+window._amistDur(x),0)||1;
         const topMin=Object.entries(mins).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'es')).slice(0,6).map(([n,m])=>`<li>${av(n)}<div class="mr-pl"><b>${esc(n)}</b><div class="mr-bar"><i style="width:${Math.round(m/maxPos*100)}%"></i></div></div><span class="mr-v">${m}'</span></li>`).join('');
         const plantel=(((window.COMP_DATA||{})[cid]||{}).convocados||[]).map(j=>j&&(j.nom||j.nombre)).filter(Boolean);
         const sinMin=plantel.filter(n=>!usados.has(n));
@@ -42400,21 +42412,32 @@ window._toggleJuvSub = function(cat, year, matchId, leg, nom){
   const sfx = leg===2?'2':'';
   _amistPatch(cat, year, matchId, m=>{
     if(!m['subs'+sfx]) m['subs'+sfx]=[];
-    const idx = m['subs'+sfx].findIndex(s=>s.nom===nom);
-    if(idx>=0) m['subs'+sfx].splice(idx,1);
+    const idx = m['subs'+sfx].findIndex(s=>s.nom===nom&&!s.re);
+    // Al sacar un ingreso, sus reingresos (re:true) se van con él.
+    if(idx>=0) m['subs'+sfx]=m['subs'+sfx].filter((s,i)=>i!==idx&&!(s.re&&s.nom===nom));
     else m['subs'+sfx].push({nom, min:null});
   });
 };
+// Reingresos (Felipe, 04/12/2026, sub-20 vs. Plaza Colonia): en amistosos un jugador que salió puede volver a entrar.
+// Cada vuelta es otra entrada en subs con re:true (min + por quién), así los minutos cuentan cada tramo en cancha.
+window._amistReAdd = function(cat, year, matchId, leg, nom){
+  const sfx = leg===2?'2':'';
+  _amistPatch(cat, year, matchId, m=>{ (m['subs'+sfx]=m['subs'+sfx]||[]).push({nom, min:null, re:true}); });
+};
+window._amistReSet = function(cat, year, matchId, leg, idx, campo, val){
+  const sfx = leg===2?'2':'';
+  _amistPatch(cat, year, matchId, m=>{ const s=(m['subs'+sfx]||[])[idx]; if(!s||!s.re) return; const v=String(val==null?'':val).trim(); if(v) s[campo]=v; else if(campo==='min') s.min=null; else delete s[campo]; });
+};
 window._setJuvSubPor = function(cat, year, matchId, leg, nom, val){
   const sfx = leg===2?'2':'';
-  _amistPatch(cat, year, matchId, m=>{ const s=(m['subs'+sfx]||[]).find(x=>x.nom===nom); if(s){ if(val) s.por=val; else delete s.por; } });
+  _amistPatch(cat, year, matchId, m=>{ const s=(m['subs'+sfx]||[]).find(x=>x.nom===nom&&!x.re); if(s){ if(val) s.por=val; else delete s.por; } });
 };
 window._setJuvSubMin = function(cat, year, matchId, leg, nom, val){
   const sfx = leg===2?'2':'';
   const min = val.trim()||null;
   const list = _getAmistosos(cat, year);
   const m = list.find(x=>x.id===matchId); if(!m) return;
-  const s = (m['subs'+sfx]||[]).find(s=>s.nom===nom);
+  const s = (m['subs'+sfx]||[]).find(s=>s.nom===nom&&!s.re);
   if(s){ s.min=min; _saveAmistosos(cat, year, list); }
 };
 
@@ -42586,8 +42609,13 @@ function _buildJuvMatchPitch(m, leg, color, convocados, convPosMap, tarjetas, co
           const ph = window._juvGetPhoto?.(nom) || (cat==='fifamayor' ? (window._getPhotoByName?.(nom)||JUGADORES?.[nom]?.foto) : null) || null;
           const inits = nom.split(' ').map(w=>w[0]).join('').slice(0,2);
           const isTit = usedNoms.has(nom);
-          const sub = subs.find(s=>s.nom===nom);
+          const sub = subs.find(s=>s.nom===nom&&!s.re);
           const pNum = nums[nom]||convNumMap?.[nom]||null;
+          // Salidas y reingresos de este jugador (un amistoso puede tener varios tramos en cancha)
+          const salidas = subs.filter(x=>x.por===nom);
+          const reIdx = subs.map((x,i)=>x.re&&x.nom===nom?i:-1).filter(i=>i>=0);
+          const puedeVolver = salidas.length>reIdx.length && cat!=='fifamayor';
+          const _porOpts = (sel, excl)=>`<option value="">por…</option>${[...new Set([...starterNoms,...subs.map(x=>x.nom)])].filter(n=>n&&n!==excl).map(n=>`<option value="${n.replace(/"/g,'&quot;')}"${sel===n?' selected':''}>${n.trim().split(/\s+/).slice(-1)[0]===n?n:n.trim().split(/\s+/).reduce((a,w,i,arr)=>i===0?w[0]+'.':a+' '+w,'')}</option>`).join('')}`;
           const pts = nom.trim().split(' ');
           const shortNom = pts.length>1 ? pts[0][0]+'. '+pts.slice(1).join(' ') : pts[0];
           const nomKey = nom.replace(/[^a-z0-9]/gi,'-');
@@ -42618,8 +42646,10 @@ function _buildJuvMatchPitch(m, leg, color, convocados, convPosMap, tarjetas, co
                 ${goles[nom]>0?`<span class="pz-pl-t pz-pl-t-gol" title="Gol"><i class="ti ti-ball-football"></i>${goles[nom]>1?`<b>${goles[nom]}</b>`:''}</span>`:''}
                 ${cm?`<span class="pz-pl-t pz-pl-t-c" title="Tarjeta"><i class="ti ti-square-filled" style="color:${cm==='a'?'#FCD34D':cm==='da'?'#FCD34D':'#F87171'}"></i>${cm==='da'?'<i class="ti ti-square-filled" style="color:#F87171;margin-left:-4px"></i>':''}</span>`:''}
                 ${lesionSet.has(nom)?`<span class="pz-pl-t pz-pl-t-les" title="Se lesionó en este partido"><i class="ti ti-bandage"></i></span>`:''}
-                ${(()=>{ const o=subs.find(x=>x.por===nom); return o?`<span class="pz-pl-t pz-pl-t-out" title="Salió${o.min?' en el min '+o.min:''} · entró ${o.nom.replace(/"/g,'&quot;')}"><i class="ti ti-arrow-down"></i>${o.min?`<b>${o.min}</b>`:''}</span>`:''; })()}
-                ${isSub?`<select class="pz-pl-por" title="¿Por quién entró?" onclick="event.stopPropagation()" onchange="event.stopPropagation();_setJuvSubPor('${cat}','${year}',${m.id},${leg},'${nomEscQ}',this.value)"><option value="">por…</option>${[...starterNoms,...subs.filter(x=>x.nom!==nom).map(x=>x.nom)].map(n=>`<option value="${n.replace(/"/g,'&quot;')}"${sub.por===n?' selected':''}>${n.trim().split(/\s+/).slice(-1)[0]===n?n:n.trim().split(/\s+/).reduce((a,w,i,arr)=>i===0?w[0]+'.':a+' '+w,'')}</option>`).join('')}</select>`:''}
+                ${salidas.map(o=>`<span class="pz-pl-t pz-pl-t-out" title="Salió${o.min?' en el min '+o.min:''} · entró ${o.nom.replace(/"/g,'&quot;')}"><i class="ti ti-arrow-down"></i>${o.min?`<b>${o.min}</b>`:''}</span>`).join('')}
+                ${reIdx.map(i=>{ const r=subs[i]; return `<span class="pz-pl-reg"><span class="pz-pl-t pz-pl-t-sub pz-pl-t-subm pz-pl-t-re" title="Volvió a entrar${r.por?' · salió '+String(r.por).replace(/"/g,'&quot;'):''}"><i class="ti ti-refresh"></i><input type="text" class="pz-pl-min" inputmode="numeric" maxlength="3" value="${r.min||''}" placeholder="min" onclick="event.stopPropagation();this.select()" onchange="event.stopPropagation();_amistReSet('${cat}','${year}',${m.id},${leg},${i},'min',this.value)"></span><select class="pz-pl-por" title="¿Por quién volvió a entrar?" onclick="event.stopPropagation()" onchange="event.stopPropagation();_amistReSet('${cat}','${year}',${m.id},${leg},${i},'por',this.value)">${_porOpts(r.por,nom)}</select><button type="button" class="pz-pl-rex" title="Sacar este reingreso" onclick="event.stopPropagation();_removeJuvSub('${cat}','${year}',${m.id},${leg},${i})"><i class="ti ti-x"></i></button></span>`; }).join('')}
+                ${puedeVolver&&!isBajaBench?`<button type="button" class="pz-pl-reb" title="Volvió a entrar (reingreso)" onclick="event.stopPropagation();_amistReAdd('${cat}','${year}',${m.id},${leg},'${nomEscQ}')"><i class="ti ti-refresh"></i></button>`:''}
+                ${isSub?`<select class="pz-pl-por" title="¿Por quién entró?" onclick="event.stopPropagation()" onchange="event.stopPropagation();_setJuvSubPor('${cat}','${year}',${m.id},${leg},'${nomEscQ}',this.value)">${_porOpts(sub.por,nom)}</select>`:''}
               </div>
             </div>
           </div>`;
@@ -42633,8 +42663,8 @@ function _buildJuvMatchPitch(m, leg, color, convocados, convPosMap, tarjetas, co
       <div style="font-size:9px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:4px">Cambios</div>
       <div style="display:flex;flex-direction:column;gap:3px">
         ${subs.map((s,i)=>`<div style="display:flex;align-items:center;gap:5px;font-size:.78em">
-          <span style="color:#16A34A;font-weight:800">▲</span>
-          <span style="flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.nom.split(' ').slice(-2).join(' ')}</span>
+          <span style="color:#16A34A;font-weight:800">${s.re?'↻':'▲'}</span>
+          <span style="flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.nom.split(' ').slice(-2).join(' ')}${s.re?' <em style="font-style:normal;color:var(--muted);font-weight:500">(reingreso)</em>':''}</span>
           ${s.min?`<span style="color:var(--muted);font-size:.85em">${s.min}'</span>`:''}
           <button onclick="_removeJuvSub('${cat}','${year}',${m.id},${leg},${i})"
             style="border:none;background:none;cursor:pointer;color:#dc2626;font-size:.85em;padding:0;line-height:1"><i class="ti ti-x"></i></button>
@@ -42662,6 +42692,34 @@ window._amistConvToggle=function(cat,year,nom){
 window._amistConvToggleEditor=function(){ window._amistConvEditing=!window._amistConvEditing; window.renderJuveniles?.(); };
 
 function _amistKey(cat, year){ return 'auf4_amist_juv_'+cat+'_'+year; }
+// Duración del partido (Felipe, 04/12/2026): amistosos juveniles con tiempos no estándar (sub-20 vs. Plaza Colonia: 2 × 35 = 70').
+// m.dur = minutos totales; sin cargar = 90. Solo hacia adelante: los partidos viejos no lo tienen y siguen en 90.
+function _amistDur(m, sfx){ const n=parseInt((m||{})['dur'+(sfx||'')],10); return n>0&&n<=120?n:90; }
+// Minutos jugados por jugador en un partido: suma cada tramo en cancha (titular desde 0, ingresos y reingresos hasta que sale).
+// Cambio sin minuto = entretiempo (mitad de la duración), igual que antes.
+function _amistMinutos(m, sfx){
+  sfx=sfx||''; const dur=_amistDur(m,sfx), half=Math.round(dur/2);
+  const sm=v=>{ const n=parseInt(String(v==null?'':v),10); return isNaN(n)?half:Math.min(Math.max(n,0),dur); };
+  const ev={}, add=(n,t,k)=>{ (ev[n]=ev[n]||[]).push({t,k}); };
+  Object.values(((m['lineup'+sfx]||{}).starters)||{}).filter(Boolean).forEach(n=>add(n,0,'in'));
+  (m['subs'+sfx]||[]).forEach(s=>{ if(!s||!s.nom) return; add(s.nom,sm(s.min),'in'); if(s.por) add(s.por,sm(s.min),'out'); });
+  const out={};
+  Object.entries(ev).forEach(([n,a])=>{
+    let on=null, tot=0;
+    [...new Set(a.map(e=>e.t))].sort((x,y)=>x-y).forEach(t=>{
+      let ins=a.filter(e=>e.t===t&&e.k==='in').length, outs=a.filter(e=>e.t===t&&e.k==='out').length;
+      while(ins||outs){ if(on==null){ if(ins){ on=t; ins--; } else outs=0; } else { if(outs){ tot+=t-on; on=null; outs--; } else ins=0; } }
+    });
+    if(on!=null) tot+=dur-on;
+    out[n]=Math.round(tot);
+  });
+  return out;
+}
+window._amistDur=_amistDur; window._amistMinutos=_amistMinutos;
+window._amistSetDur = function(cat, year, id, leg, val){
+  const sfx = leg===2?'2':'';
+  _amistPatch(cat, year, id, m=>{ const n=parseInt(val,10); if(n>0&&n!==90) m['dur'+sfx]=n; else delete m['dur'+sfx]; });
+};
 function _getAmistosos(cat, year){ try{ return JSON.parse(localStorage.getItem(_amistKey(cat,year))||'[]'); }catch(_){ return []; } }
 function _saveAmistosos(cat, year, list){ stor.set(_amistKey(cat,year), list); }
 // Re-render tras una mutación del motor de amistosos — Juveniles vive en su
@@ -43230,7 +43288,7 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
       const ecEntries = golMinsArr.length ? [] : Array(ecGoles).fill(null).map(()=>({type:'goal',nom:'__EC__',ec:true}));
       const cardEntries = tarjetas.map(t=>({type:'card',nom:t.nom,col:t.col,min:t.min}));
       const lesionEntries = lesiones.map(l=>({type:'lesion',nom:l.nom,min:l.min}));
-      const subEntries = subs.map(s=>({type:'sub',nom:s.nom,min:s.min}));
+      const subEntries = subs.map((s,i)=>({type:'sub',nom:s.nom,min:s.min,sIdx:i,re:!!s.re}));
       // Ordenadas por minuto (no por tipo de incidencia) — las que no tienen
       // minuto cargado van al final, no se mezclan al principio.
       const _incMin=e=>{ const n=parseInt(e.min); return isNaN(n)?Infinity:n; };
@@ -43268,8 +43326,8 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
             `_amistRemoveLesion('${cat}','${year}',${m.id},${leg},${idx})`);
         }
         if(e.type==='sub'){
-          const idx=subs.findIndex(s=>s.nom===e.nom);
-          return _evRow('sub',e,'',`<span class="pz-io in"><i class="ti ti-arrow-up"></i><b>${_ap(e.nom)}</b></span>${(subs[idx]&&subs[idx].por)?`<span class="pz-io out"><i class="ti ti-arrow-down"></i><b>${_ap(subs[idx].por)}</b></span>`:''}`,'',
+          const idx=e.sIdx;
+          return _evRow('sub',e,'',`<span class="pz-io in"><i class="ti ti-${e.re?'refresh':'arrow-up'}"></i><b>${_ap(e.nom)}</b></span>${(subs[idx]&&subs[idx].por)?`<span class="pz-io out"><i class="ti ti-arrow-down"></i><b>${_ap(subs[idx].por)}</b></span>`:''}`,e.re?'reingreso':'',
             `_removeJuvSub('${cat}','${year}',${m.id},${leg},${idx})`);
         }
         return '';
@@ -43442,6 +43500,8 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
         <div class="pz-mini">
           <div class="pz-mini-top">${hasResult?'<span class="pz-sb-st fin">Final</span>':(m.fifaId&&_lv)?`<span class="pz-sb-st pz-lv" data-lf="${m.fifaId}" style="color:${_lv.fin?'#86EFAC':'#FCA5A5'};border-color:${_lv.fin?'#86EFAC':'#FCA5A5'}66">${_lv.fin?'Final · FIFA':'<i class="ti ti-point-filled"></i> En vivo · '+_lv.min}</span>`:(()=>{const e=_fifaNovEstado(_novP2);return `<span class="pz-sb-st" style="color:${e[1]};border-color:${e[1]}66">${e[0]}</span>`;})()}${_veredicto?`<span class="pz-sb-ver" style="color:${_veredicto[1]};border-color:${_veredicto[1]}66">${_veredicto[0]}</span>`:''}</div>
           ${_uruHome?_rowM(true)+_rowM(false):_rowM(false)+_rowM(true)}
+          ${(!_EVx&&cat!=='fifamayor')?(()=>{ const d=window._amistDur(m,sfx); // Duración (04/12/2026): 2 tiempos de 45 por defecto; los amistosos juveniles pueden ser más cortos
+            return `<label class="pz-dur" title="Duración del partido: se usa para calcular los minutos jugados"><span>Tiempos</span><select onchange="_amistSetDur('${cat}','${year}',${m.id},${leg},this.value)">${[90,80,70,60].map(v=>`<option value="${v}"${d===v?' selected':''}>2 × ${v/2}'</option>`).join('')}</select></label>`; })():''}
           <div class="pz-mini-foot">${_EVx?`<b>${_fechaLarga.replace(/^(\S+), /,'$1 ')}${_horaTxt?` · ${_horaTxt}`:''}</b><span>${_novP2.sede||''}</span>`:''}${filterCompId==='fifamar27'?_fifaMarConfirmBtnHtml(cat,year,m):filterCompId==='fifanov26'?_fifaNovConfirmBtnHtml(cat,year,m):filterCompId==='fifasep26'?_fifaSepConfirmBtnHtml(cat,year,m,true):`<button class="pz-chip ${m.confirmado?'ok':hasResult?'pri':''}" onclick="_amistToggleConfirmado('${cat}','${year}',${m.id})" title="${m.confirmado?'Confirmado — cuenta para las estadísticas (tocá para deshacer)':'Confirmar partido para que cuente en las estadísticas'}"><i class="ti ti-${m.confirmado?'check':'circle-check'}"></i>${m.confirmado?'Confirmado':'Confirmar partido'}</button>`}</div>
         </div>${filterCompId==='fifanov26'?_fnovCorrobHtml(m):filterCompId==='fifamar27'?_fmarCorrobHtml(m):''}`;
       const _mundL=list.filter(x=>x.compId==='mundial-sub15-2026').sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha)));
@@ -43522,7 +43582,7 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
       (m.golMins&&m.golMins.length?m.golMins:Object.entries(m.goles||{}).flatMap(([n,c])=>Array(c).fill({nom:n}))).forEach(g=>{ if(g.nom&&g.nom!=='__EC__') bump(G,g.nom); else if(g.nom==='__EC__') bump(EC,'En contra'); if(g.ast) bump(A,g.ast); });
       if(m.mvp) bump(MV,m.mvp);
       (m.tarjetas||[]).forEach(t=>{ if(t.col==='a') bump(Y,t.nom); else if(t.col==='da'){ bump(Y,t.nom); bump(R,t.nom); } else if(t.col==='r') bump(R,t.nom); });
-      const tit=Object.values((m.lineup||{}).starters||{}).filter(Boolean), sub=(m.subs||[]).map(x=>x.nom).filter(Boolean);
+      const tit=Object.values((m.lineup||{}).starters||{}).filter(Boolean), sub=[...new Set((m.subs||[]).map(x=>x.nom).filter(Boolean))];
       tit.forEach(n=>{ P[n]=P[n]||{pj:0,t:0,s:0}; P[n].pj++; P[n].t++; }); sub.forEach(n=>{ if(tit.includes(n)) return; P[n]=P[n]||{pj:0,t:0,s:0}; P[n].pj++; P[n].s++; });
     });
     const rank=(o,col,ic)=>Object.entries(o).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'es')).map(([n,v],i)=>`<div class="ts-r"><span class="ts-i">${i+1}</span><span class="ts-n">${e(n)}</span><b style="color:${col}">${ic?ic.repeat(Math.min(v,4)):v}${ic&&v>4?'×'+v:''}</b></div>`).join('')||'<div class="ts-e">Todavía sin registros</div>';
