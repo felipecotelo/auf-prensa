@@ -7570,6 +7570,12 @@ async function cloudPush(key,value,opts){
           const serverVal=JSON.parse(data.value);
           if(serverVal && typeof serverVal==='object' && !Array.isArray(serverVal) && !opts.allowShrink){
             let missingKeys=Object.keys(serverVal).filter(k=>!(k in value));
+            // Grafías corregidas (_NOM_RENOMBRES): si el servidor todavía tiene la clave con el nombre viejo
+            // («Yuri Oyarzo») y lo que mandamos ya la tiene con el nuevo («Yury Oyarzo»), no falta nada: es el
+            // mismo jugador unificado. Antes eso bloqueaba para siempre el guardado (cartel 584 vs 585, 6/12/2026).
+            if(missingKeys.length>0 && typeof _aplicaRenombres==='function'){
+              missingKeys=missingKeys.filter(k=>{ const n=_aplicaRenombres(k); return !(n!==k && n in value); });
+            }
             if(missingKeys.length>0){
               // Claves que el servidor tiene y esta pestaña NUNCA vio (alguien las agregó o renombró
               // desde otro lado después de que esta pestaña cargó): no es una pérdida ni una edición
