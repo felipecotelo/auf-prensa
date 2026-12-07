@@ -10954,7 +10954,19 @@ function _recComplejoDias(){ const d=window._lastMisIdasData; if(d&&Array.isArra
 function _recAplicarComplejo(l){ try{ if(!l.some(r=>r&&r.diaComplejo&&!r.hecho)) return l; const dias=_recComplejoDias();
   return l.flatMap(r=>{ if(!r||!r.diaComplejo||r.hecho) return [r]; const v=r.vence||TODAY, desde=v>TODAY?v:TODAY, d=dias.find(x=>x>=desde);   // una ida que ya pasó no cuenta: espera la próxima
     return d?[{...r,vence:d}]:[]; }); }catch(_){ return l; } }
-function _recTodosRaw(){ const _outer=!window._presMemo; if(_outer) window._presMemo={}; try{ return _recAplicarComplejo(_recAplicarPosp(_recSecuenciales(_recLinkFotoSuma([..._recSinDupTarea(_recGet()), ..._recCumplesDerivados(), ..._recPartidosDerivados(), ..._recSemanalesDerivados(), ..._recClubesDerivados(), ..._recFechasDerivados(), ..._recCumpleCalDerivados(), ..._recNombresDerivados(), ..._recExtraDerivados(), ..._recAtencionesDerivados(), ..._recAuftvDerivados(), ..._recMayorMdDerivados(), ..._recMd1Derivados(), ..._recFifaChkDerivados(), ..._recStatsAufDerivados(), ..._recGolesResDerivados(), ..._recConvJuevesDerivados(), ..._recLlegadasDerivados(), ..._recCoberturaLlegadaDerivados(), ..._recFotosJuvDerivados(), ..._recFilasPresentacionDerivados(), ..._recIdasDerivados(), ..._recPaqueteDerivados(), ..._recPaqueteSeguimientoDerivados(), ..._recHitosDerivados()])))); } finally{ if(_outer) window._presMemo=null; } }
+// «Al volver a ser convocado» (Felipe, 07/12/2026): un recordatorio con `alConvocar:{cat,noms,desde}` queda dormido hasta que alguno de `noms`
+// aparece en una convocatoria de `cat` que arranca desde `desde`; ahí vence el primer día de esa convocatoria. Para recordatorios ya guardados
+// en el servidor se marca acá por id (no se toca auf4_recordatorios).
+const _REC_AL_CONVOCAR={'fotos-laborda-20261130':{cat:'sub16',noms:['Lautaro Laborda','Thadeo Laborda'],desde:'2026-12-07'}};
+function _recConvInicioCon(cat,noms,desde){ try{
+  const nk=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(); const N=new Set(noms.map(nk));
+  const C=(typeof JUVENILES!=='undefined'&&JUVENILES[cat])?JUVENILES[cat]:null; if(!C||typeof window._convRango!=='function') return null; let best=null;
+  Object.values(C.anos||{}).forEach(a=>(a.convocatorias||[]).forEach(c=>{ const r=window._convRango(c.fecha); if(!r) return; const d=r[0];
+    if(d<desde||!(c.jugadores||[]).some(j=>N.has(nk(j.nom)))) return; if(!best||d<best) best=d; }));
+  return best; }catch(_){ return null; } }
+function _recAplicarAlConvocar(l){ try{ return l.flatMap(r=>{ const ac=r&&!r.hecho&&(r.alConvocar||_REC_AL_CONVOCAR[r.id]); if(!ac) return [r];
+  const d=_recConvInicioCon(ac.cat,ac.noms||[],ac.desde||'0000'); return d?[{...r,vence:(r.vence&&r.vence>d)?r.vence:d}]:[]; }); }catch(_){ return l; } }
+function _recTodosRaw(){ const _outer=!window._presMemo; if(_outer) window._presMemo={}; try{ return _recAplicarAlConvocar(_recAplicarComplejo(_recAplicarPosp(_recSecuenciales(_recLinkFotoSuma([..._recSinDupTarea(_recGet()), ..._recCumplesDerivados(), ..._recPartidosDerivados(), ..._recSemanalesDerivados(), ..._recClubesDerivados(), ..._recFechasDerivados(), ..._recCumpleCalDerivados(), ..._recNombresDerivados(), ..._recExtraDerivados(), ..._recAtencionesDerivados(), ..._recAuftvDerivados(), ..._recMayorMdDerivados(), ..._recMd1Derivados(), ..._recFifaChkDerivados(), ..._recStatsAufDerivados(), ..._recGolesResDerivados(), ..._recConvJuevesDerivados(), ..._recLlegadasDerivados(), ..._recCoberturaLlegadaDerivados(), ..._recFotosJuvDerivados(), ..._recFilasPresentacionDerivados(), ..._recIdasDerivados(), ..._recPaqueteDerivados(), ..._recPaqueteSeguimientoDerivados(), ..._recHitosDerivados()]))))); } finally{ if(_outer) window._presMemo=null; } }
 function _recPendientes(){
   // Solo lo que vence hasta el fin de HOY (más los vencidos/atrasados): no se adelanta nada de mañana.
   const lim=new Date(); lim.setHours(23,59,59,999);
