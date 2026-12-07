@@ -56,7 +56,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - Id `s6dj1nnp4cmf9k2l5c9d2i6tv8@group.calendar.google.com`. Solo la app AUF escribe ahí. Siempre `notificationLevel NONE` (nunca avisar a invitados). Descripciones cortas.
 - Partido con hora confirmada: evento con hora (sin la hora en el título); sin hora: día completo.
 - **Finales = «doble evento»** (Felipe, 02/12/2026): toda final va dos veces el mismo día, una barra de día completo con el título de la final y, apenas hay hora, además el evento con hora (con rival y estadio). Ejemplo correcto: sáb 5/12, Copa AUF y Segunda AUF. Contrastar horarios con más de una fuente (365scores suele fallar).
-- De los cronogramas juveniles se toman solo los horarios de entrenamiento (y los viajes, de día completo). Si los horarios cambian según el día, la `fecha` de la convocatoria va sin hora para que la app no pise los eventos.
+- De los cronogramas juveniles se toman solo los horarios de entrenamiento (y los viajes, de día completo). Durante un viaje no se cargan entrenamientos: solo la salida y la vuelta (Felipe, 07/12/2026). Si los horarios cambian según el día, la `fecha` de la convocatoria va sin hora para que la app no pise los eventos.
 - Toda semifinal/final del fútbol uruguayo y todo torneo oficial que nos toque va al Calendar apenas se sabe.
 - Calendar de Google y calendario de la app son cosas distintas: no mezclar.
 
