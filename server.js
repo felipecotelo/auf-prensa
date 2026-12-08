@@ -1800,7 +1800,15 @@ app.post('/api/gcal/event', async (req, res) => {
       const q = await gcalRequest('GET', `${calPath}?q=${encodeURIComponent(body.summary)}&maxResults=20`);
       const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
       const ya = (q.items || []).find(e => e.status !== 'cancelled' && norm(e.summary) === norm(body.summary));
-      if (ya) { res.json({ ok: true, id: ya.id, yaEstaba: true }); return; }
+      if (ya) {
+        // Si el cumpleaños ya está pero en otro día (fecha corregida según AUF, 08/12/2026), se mueve en el lugar.
+        const diaYa = String((ya.start && (ya.start.date || ya.start.dateTime)) || '').slice(5, 10);
+        if (diaYa && diaYa !== String(date).slice(5, 10)) {
+          const mov = await gcalRequest('PATCH', `${calPath}/${encodeURIComponent(ya.id)}?sendUpdates=none`, { start: body.start, end: body.end });
+          res.json({ ok: true, id: mov.id, movido: true }); return;
+        }
+        res.json({ ok: true, id: ya.id, yaEstaba: true }); return;
+      }
     }
     if (customId) {
       // Id determinista (a-v y 0-9, 5+ caracteres): crear o actualizar el MISMO evento sin duplicar, aunque dos pestañas lo pidan a la vez.
