@@ -68,6 +68,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 ## Fuentes
 - FIFA API (Mundiales juveniles): `api.fifa.com/api/v3/calendar/matches`, `live/football/{comp}/{season}/{stage}/{match}`, `timelines/...`.
 - Transfermarkt: club actual, fechas, lugar de nacimiento (leer «Lugar de nacimiento», no «Nacionalidad»). Bloquea ráfagas: de a uno con pausa.
+- Archivo Celeste (archivoceleste.com, Felipe 08/12/2026): segunda fuente para PJ y goles de la Mayor (y juveniles). Antes de llevarle algo al historiador de AUF, cruzarlo con Archivo Celeste; si AUF y Archivo Celeste coinciden, ese es el dato. Se lee desde el Chrome (buscador de /jugadores/general; la API pide token).
 - Estadísticas de carrera: se corroboran con auf.org.uy ~48h después; si Felipe confirma un dato de la Pizarra, gana la Pizarra.
 - Control automático (`auf-stats.js`, 01/12/2026): el servidor lee PJ y goles de la Mayor en auf.org.uy 48h después de cada partido de las Fechas FIFA y cada 30 días (`auf4_auf_stats`); la app avisa en Recordatorios si una ficha no coincide. Se corrige la ficha (total de `JUGADORES`) o, si la app tiene razón, se anota en `_STATS_AUF_OK`. Compara jugadores con partidos desde 1950 (antes, auf.org.uy viene incompleto). Retirados verificados contra auf.org.uy llevan `fijo:true` en `JUGADORES`: cifra oficial, ningún proceso la recalcula (Felipe, 08/12/2026: PJ y goles salen de AUF; si AUF no tiene el dato, se le avisa a Felipe para que lo suba el historiador).
 
