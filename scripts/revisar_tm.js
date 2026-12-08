@@ -10,8 +10,9 @@
 //     --buscar           (doble-nac) a los juveniles sin tmId los busca por nombre y acepta solo si coincide la fecha de nacimiento
 //     --salida archivo.md  escribe el informe ahí (además de imprimirlo)
 //
-// Sale con código 1 si falla más de la mitad de las consultas: así la Action queda en rojo en vez de "verde sin hacer nada"
-// (pasó hasta nov/2026: 737 de 737 jugadores fallaban y la Action figuraba OK).
+// Si falla más de la mitad de las consultas (Transfermarkt bloquea ráfagas), el informe lo dice arriba de todo y la corrida
+// deja un aviso amarillo, pero NO queda en rojo: un bloqueo de TM es esperable y no debe mandar mails de «Run failed» (8/12/2026).
+// Solo sale con código 1 si el script se rompe.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -265,10 +266,9 @@ async function modoClubes() {
 
 (async () => {
   const { texto, total, fallas } = MODO === 'clubes' ? await modoClubes() : await modoDobleNac();
-  console.log(texto);
-  if (SALIDA) fs.writeFileSync(SALIDA, texto + '\n');
-  if (total && fallas / total > 0.5) {
-    console.error(`\n✗ Fallaron ${fallas} de ${total} consultas: Transfermarkt o Railway no están respondiendo bien.`);
-    process.exit(1);
-  }
+  const bloqueo = total && fallas / total > 0.5;
+  const aviso = bloqueo ? `> ⚠️ Fallaron ${fallas} de ${total} consultas: Transfermarkt bloqueó la ráfaga o Railway no respondió. El informe está incompleto; correrlo desde la Mac (--fuente tm).\n\n` : '';
+  console.log(aviso + texto);
+  if (SALIDA) fs.writeFileSync(SALIDA, aviso + texto + '\n');
+  if (bloqueo && process.env.GITHUB_ACTIONS) console.log(`::warning::Fallaron ${fallas} de ${total} consultas a Transfermarkt (bloqueo esperable). Informe incompleto.`);
 })().catch(e => { console.error('✗', e.message); process.exit(1); });
