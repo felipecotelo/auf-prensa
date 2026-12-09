@@ -50,6 +50,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - Recordatorios «día de Complejo» (`diaComplejo:true`, 03/12/2026): aparecen recién el primer día, desde hoy, con una ida marcada en el Calendar personal (eventos «Complejo AM/PM», `complejoDias` de `/api/mis-idas`); sin ida marcada no se muestran.
 - Duración y reingresos (04/12/2026): en la Pizarra juvenil, «Tiempos» (`m.dur`, sin cargar = 90) y reingresos (entrada extra en `subs` con `re:true`, botón ↻ en la ficha del que salió). Los minutos se calculan por tramos con `_amistMinutos`. Un reingreso no suma otro PJ.
 - Categorías en negrita automática (04/12/2026): en Tareas y en el detalle de recordatorios, «sub-XX» se muestra en negrita al renderizar (`_catBold`, solo visual, no se guarda).
+- «Conseguir la alineación» en torneos con partidos seguidos (Felipe, 09/12/2026): si la categoría juega el día del aviso, no sale en pleno partido sino un rato después de que termina (inicio + 2:30h, `alVencer`); si ese partido termina después de las 19h, pasa a las 10h del día del partido.
 - Panel Recordatorios de Inicio: queda blanco. Recordatorios con titular de una línea y acotación mínima; el día del partido en el título solo si el aviso llega con más de 1 día de anticipación.
 
 ## Calendar «Selección | Planificación»
