@@ -10274,6 +10274,25 @@ function _recGolDe(m){
     return (ns.length===1?'del gol':'de los goles')+' de '+(ns.length>1?ns.slice(0,-1).join(', ')+' y '+ns[ns.length-1]:ns[0]);
   }catch(_){ return 'de los goles'; }
 }
+// Texto del informe para el diseñador (Felipe, 9/12/2026), para WhatsApp:
+// *resultado* 1-2 (gol de Nombre Apellido) · *titulares* «dorsal.I. Apellido» de atrás hacia adelante y de derecha a izquierda por línea (el 9 último) · *ingresaron* mismo formato.
+// Sale solo con el resultado y los 11 titulares cargados; los dorsales, de la nómina del torneo (sin dorsal, va sin número).
+const _REC_NOMBRES_PILA=/^(Ignacio|Felipe|Martín|José|Pablo|Manuel|Andrés|Emiliano|Agustín|Francisco|Tomás|Sebastián|Daniel|Alejandro|Carlos|Luis|Diego|Juan|Matías|Mathías|Mateo|Santiago|Nicolás|Facundo|Gonzalo|Ezequiel|Alexander|Thiago|Bruno|Lucas|Federico|Joaquín|Maximiliano|Rodrigo|Gabriel|Miguel|Ángel|Antonio|David|Emanuel|Benjamín|Valentín|Bautista|Franco|Lautaro|Marcelo|Fernando)$/;
+function _recInformeDisTxt(m,T){
+  try{
+    const st=((m.lineup||{}).starters)||{}; if(m.gLocal==null||m.gRival==null||Object.values(st).filter(Boolean).length<11) return '';
+    const pool=(T&&T.convocados)||[], num=n=>{ const p=pool.find(x=>x.nom===n); return p&&p.num!=null&&p.num!==''?p.num+'.':''; };
+    const corto=n=>{ const w=String(n).trim().split(/\s+/); if(w.length<2) return n; let r=w.slice(1); if(r.length>1&&_REC_NOMBRES_PILA.test(r[0])) r=r.slice(1); return w[0][0]+'. '+r.join(' '); };
+    const cap=(m.lineup||{}).captain||'', fila=n=>num(n)+corto(n)+(n===cap?' (C)':'');
+    const slots=(FORMATIONS[(m.lineup||{}).formation||'4-3-3']||FORMATIONS['4-3-3']).filter(s=>st[s.id]).slice().sort((a,b)=>(b.y-a.y)||(b.x-a.x));
+    const g=m.goles||{}, gs=[]; Object.keys(g).forEach(k=>{ const c=Number(g[k])||0; if(c>0) gs.push((k==='__EC__'?'en contra del rival':k)+(c>1?' x'+c:'')); });
+    const tot=Object.values(g).reduce((a,b)=>a+(Number(b)||0),0);
+    const res=m.gLocal+'-'+m.gRival+(gs.length?' ('+(tot>1?'goles de ':'gol de ')+(gs.length>1?gs.slice(0,-1).join(', ')+' y '+gs[gs.length-1]:gs[0])+')':'');
+    const ing=(m.subs||[]).filter(x=>x&&x.nom&&!x.re).map(x=>fila(x.nom));
+    return '*resultado*\n'+res+'\n\n*titulares*\n'+slots.map(s=>fila(st[s.id])).join('\n')+(ing.length?'\n\n*ingresaron*\n'+ing.join('\n'):'');
+  }catch(_){ return ''; }
+}
+window._recInformeDisTxt=_recInformeDisTxt;
 function _recPartidosDerivados(){
   const out=[];
   try{
@@ -10358,6 +10377,11 @@ function _recPartidosDerivados(){
           if(_hm){ let mins=parseInt(_hm[1],10)*60+parseInt(_hm[2],10)+(m.compId==='mundial-sub15-2026'?60:120); if(mins>=1440){ mins-=1440; _vF=_recSumarDias(D,1); } _hF=String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0'); }
           out.push({id,titulo:'Cargar resultado final '+(m.compId==='wc17-2026'?'':'e informe ')+lbl+' a la app',detalle:'Partido '+D.split('-').reverse().join('/')+' · al terminar · resultado, titulares, capitán, DT, ingresos y goles',vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,...(D>='2026-12-04'?{secuencial:true,grupo:'post|'+uid,orden:1}:{}),
             hecho:completa||!!mn.hecho,hechoEn:(!completa&&mn.hecho)?mn.hechoEn:null});
+          // Torneos con `soloInforme` (Copa UC, Felipe 9/12/2026): «Mandar a hacer informe» con el texto para el diseñador listo para copiar (_recInformeDisTxt).
+          const _TI=(m.torneo&&(window.TORNEOS_AMISTOSOS||{})[m.torneo])||null;
+          if(_TI&&_TI.soloInforme){ const idi='infdis|'+uid, mi=manual[idi]||{}, _ct=_recInformeDisTxt(m,_TI);
+            out.push({id:idi,titulo:'Mandar a hacer informe '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+' · copiá la data para el diseñador',...(_ct?{copiar:_ct}:{}),vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,secuencial:true,grupo:'post|'+uid,orden:1.5,
+              hecho:!!mi.hecho,hechoEn:mi.hecho?mi.hechoEn:null}); }
           const idp='pub|'+uid, mp=manual[idp]||{};
           if(m.compId!=='wc17-2026') // Mundial Sub-17: no hay informe post-partido (Felipe, 18/11/2026)
           out.push({id:idp,titulo:'Publicar informe de partido '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+' · al terminar el partido, con el resultado y la ficha cargados',vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,...(D>='2026-12-04'?{secuencial:true,grupo:'post|'+uid,orden:2}:{}),
@@ -11415,7 +11439,7 @@ function _recCopiarBtn(r){ const t=String(r.copiar||'').replace(/&/g,'&amp;').re
   return `<button type="button" data-t="${t}" onclick="event.stopPropagation();window._recCopiar(this)" title="Copiar el pedido para mandarlo al diseñador" style="flex-shrink:0;width:20px;height:20px;border-radius:50%;border:1px solid rgba(148,163,184,.6);background:transparent;color:#64748B;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;font-size:12px"><i class="ti ti-copy"></i></button>`; }
 window._recCopiar=function(btn){
   const t=btn.dataset.t||'';
-  const ok=()=>{ btn.innerHTML='<i class="ti ti-check"></i>'; btn.style.color='#16A34A'; btn.style.borderColor='#16A34A'; try{ toast('Copiado: '+t); }catch(_){} setTimeout(()=>{ btn.innerHTML='<i class="ti ti-copy"></i>'; btn.style.color='#64748B'; btn.style.borderColor='rgba(148,163,184,.6)'; },1800); };
+  const ok=()=>{ btn.innerHTML='<i class="ti ti-check"></i>'; btn.style.color='#16A34A'; btn.style.borderColor='#16A34A'; try{ toast(t.includes('\n')?'Copiado, listo para pegar':'Copiado: '+t); }catch(_){} setTimeout(()=>{ btn.innerHTML='<i class="ti ti-copy"></i>'; btn.style.color='#64748B'; btn.style.borderColor='rgba(148,163,184,.6)'; },1800); };
   const viejo=()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); ok(); }catch(_){} ta.remove(); };
   try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok,viejo); else viejo(); }catch(_){ viejo(); }
 };
