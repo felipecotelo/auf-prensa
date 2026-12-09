@@ -763,6 +763,31 @@ app.get('/api/calendario-anual', async (req, res) => {
   }
 });
 
+// Entrenamientos juveniles con hora del Calendar «Selección | Planificación» («Sub-20 | Entrenamiento», Felipe 9/12/2026):
+// la app los usa para que «Publicar de entrenamiento» salga un rato después de que termina el entrenamiento cubierto.
+function parseIcsEntrenos(ics, desdeIso, hastaIso) {
+  const txt = String(ics || '').replace(/\r\n/g, '\n').replace(/\n[ \t]/g, '');
+  const out = [];
+  const loc = (m) => { // [y,mo,d,h,mi,z] → {date:'AAAA-MM-DD', hm:'HH:MM'} en hora de Montevideo (UTC-3)
+    let d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
+    if (m[6] === 'Z') d = new Date(d.getTime() - 3 * 3600 * 1000);
+    const iso = d.toISOString();
+    return { date: iso.slice(0, 10), hm: iso.slice(11, 16) };
+  };
+  for (const block of txt.split('BEGIN:VEVENT').slice(1)) {
+    const b = '\n' + block.split('END:VEVENT')[0];
+    if (/\nSTATUS:CANCELLED/.test(b) || /\nRRULE:/.test(b)) continue;
+    const sm = b.match(/\nSUMMARY:(.*)/); if (!sm) continue;
+    const cm = sm[1].trim().match(/^sub-?(\d+)\s*\|\s*entrenamiento/i); if (!cm) continue;
+    const ds = b.match(/\nDTSTART[^:\n]*:(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})\d{2}(Z?)/); if (!ds) continue;
+    const de = b.match(/\nDTEND[^:\n]*:(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})\d{2}(Z?)/);
+    const a = loc(ds), z = de ? loc(de) : null;
+    if (a.date < desdeIso || a.date > hastaIso) continue;
+    out.push({ cat: 'sub' + cm[1], date: a.date, ini: a.hm, fin: z && z.date === a.date ? z.hm : '' });
+  }
+  return out.sort((x, y) => (x.date + x.ini).localeCompare(y.date + y.ini));
+}
+
 async function computeMisIdas() {
   const url = process.env.PERSONAL_ICS_URL;
   const url2 = process.env.SELECCION_ICS_URL; // opcional, calendario "Selección | Planificación" para Fecha FIFA
@@ -819,7 +844,9 @@ async function computeMisIdas() {
     while (d < fin) { if (d >= _desde && d <= _hasta) out.push(_iso(d)); d.setDate(d.getDate() + 1); }
     return out;
   }))].sort();
-  return { complejo, aufPm, fifaDays, maldonadoDias, complejoDias, year: thisYear, updatedAt: new Date().toISOString() };
+  let entrenos = [];
+  try { const _e0 = new Date(); _e0.setDate(_e0.getDate() - 10); const _e1 = new Date(); _e1.setDate(_e1.getDate() + 14); entrenos = icsSeleccion ? parseIcsEntrenos(icsSeleccion, _iso(_e0), _iso(_e1)) : []; } catch (_) {}
+  return { complejo, aufPm, fifaDays, maldonadoDias, complejoDias, entrenos, year: thisYear, updatedAt: new Date().toISOString() };
 }
 
 app.get('/api/mis-idas', async (req, res) => {

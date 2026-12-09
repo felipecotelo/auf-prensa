@@ -10427,6 +10427,9 @@ function _recSemanalesDerivados(){
 //  · 10 días antes de cada Fecha FIFA de la Mayor: chequear nacimientos de hijos (camiseta de niño de regalo).
 //  · Por cada entrenamiento Juvenil con cobertura agendada (Cobertura fotográfica semanal): «Publicar de entrenamiento X» a las 3 h de empezar
 //    y, una hora después, «Enviar a plantel y staff el link de fotos» (este recién aparece cuando se tilda «Publicado», para no acumular avisos). Van conectados con los tildes de «Publicado» y «Link» de esa cobertura.
+// Entrenamientos con hora del Calendar «Selección | Planificación» para una categoría y un día (de /api/mis-idas, campo entrenos).
+function _covEntrenosDe(catKey,D){ try{ let d=window._lastMisIdasData; if(!d||!Array.isArray(d.entrenos)){ try{ d=JSON.parse(localStorage.getItem('inicio-misidas')||'null'); }catch(_){} }
+  return ((d&&Array.isArray(d.entrenos))?d.entrenos:[]).filter(e=>e&&e.cat===catKey&&e.date===D); }catch(_){ return []; } }
 function _covDia(d){ return String(d||'').split('-').reverse().slice(0,2).join('/'); }
 function _recExtraDerivados(){
   const out=[];
@@ -10461,12 +10464,19 @@ function _recExtraDerivados(){
         const fechas=[rc.cubierto,...(rc.cubiertoExtra||[])].map((f,i)=>({f,i:i-1})).filter(x=>x.f&&x.f!=='no'&&/^\d{4}-\d{2}-\d{2}$/.test(x.f));
         fechas.forEach(({f:D,i})=>{
           if(D<_recSumarDias(TODAY,-3)||D>_recSumarDias(TODAY,7)) return;
-          const act=cal.find(c=>(c.fecha||'').slice(0,10)===D&&String(c.txt||'').toLowerCase().startsWith(cat.label.toLowerCase()));
-          const hm=String((act&&act.hora)||'').match(/(\d{1,2}):(\d{2})/); const h0=hm?parseInt(hm[1],10):9, mm0=hm?hm[2]:'00';
-          const pad=n=>String(Math.min(23,n)).padStart(2,'0');
+          // Hora del entrenamiento (Felipe, 9/12/2026: el aviso salía a las 12h y la cobertura era la de la tarde): primero el Calendar
+          // «Selección | Planificación» («Sub-20 | Entrenamiento», vía /api/mis-idas → entrenos); si ese día hay dos, se toma el último
+          // (la cobertura suele ser la de la tarde). Publicar = 1 h después de que termina; link = 1 h más. Sin hora conocida, sale al final del día.
+          const _ents=_covEntrenosDe(cat.key,D), _e=_ents[_ents.length-1]||null;
+          const act=_e?null:cal.find(c=>(c.fecha||'').slice(0,10)===D&&String(c.txt||'').toLowerCase().startsWith(cat.label.toLowerCase()));
+          const hm=_e?String(_e.ini).match(/(\d{1,2}):(\d{2})/):String((act&&act.hora)||'').match(/(\d{1,2}):(\d{2})/);
+          const _toMin=t=>{ const m=String(t||'').match(/(\d{1,2}):(\d{2})/); return m?(+m[1])*60+(+m[2]):null; };
+          const _fin=_e&&_toMin(_e.fin)!=null?_toMin(_e.fin):(hm?(+hm[1])*60+(+hm[2])+120:null);
+          const _hhmm=m=>{ m=Math.min(m,23*60+59); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); };
+          const hPub=_fin!=null?_hhmm(_fin+60):'23:00', hLink=_fin!=null?_hhmm(_fin+120):'23:00', _ini=hm?(+hm[1])+':'+hm[2]:'';
           const pubOk=i<0?!!rc.publicado:!!(rc.publicadoExtra||[])[i], linkOk=i<0?!!rc.link:!!(rc.linkExtra||[])[i];
-          out.push({id:`covpub|${cat.key}|${D}`,titulo:`Publicar de entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)}${hm?` · entrenamiento a las ${h0}:${mm0}h`:''}`,vence:D,hora:`${pad(h0+3)}:${mm0}`,etiqueta:cat.label,orden:1,hecho:pubOk,hechoEn:pubOk?new Date().toISOString():null});
-          if(pubOk||linkOk) out.push({id:`covlink|${cat.key}|${D}`,titulo:`Enviar a plantel y staff el link de fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)} · después de publicar`,vence:D,hora:`${pad(h0+4)}:${mm0}`,etiqueta:cat.label,orden:2,hecho:linkOk,hechoEn:linkOk?new Date().toISOString():null});
+          out.push({id:`covpub|${cat.key}|${D}`,titulo:`Publicar de entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)}${_ini?` · entrenamiento a las ${_ini}h`:''}`,vence:D,hora:hPub,sinHora:_fin==null,etiqueta:cat.label,orden:1,hecho:pubOk,hechoEn:pubOk?new Date().toISOString():null});
+          if(pubOk||linkOk) out.push({id:`covlink|${cat.key}|${D}`,titulo:`Enviar a plantel y staff el link de fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)} · después de publicar`,vence:D,hora:hLink,sinHora:_fin==null,etiqueta:cat.label,orden:2,hecho:linkOk,hechoEn:linkOk?new Date().toISOString():null});
         });
       });
     });
