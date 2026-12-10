@@ -33224,8 +33224,24 @@ function _renderLocalPartido(id){
       <span style="font-size:12px;color:rgba(239,243,248,.5)">${_clubCorto(c.club||'')}</span>
     </div>`;
   };
-  const staffRow = (m,dt)=>`<div class="es-row" style="cursor:default"><span class="es-av ini" style="--dc:#22D3EE">${_ini(m.name)}</span>
-    <div style="flex:1;min-width:0"><div class="es-nm"${dt?' style="font-weight:700"':''}>${m.name}</div><div class="es-rol">${m.rol}</div></div></div>`;
+  // Foto y ficha desde Estructura (mismo patrón que el cuerpo técnico de la Mayor): clave explícita, alias o nombre exacto con una sola ficha posible.
+  const _nzS = s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/th/g,'t').replace(/\s+/g,' ').trim();
+  let _estPer=[]; try{ _estPer=_estBuildAllSections().flatMap(d=>d.personas); }catch(_){}
+  const _staffKey = m=>{
+    if(m.key) return m.key;
+    const al=typeof _nameSlug==='function'?_nameSlug(m.name):'';
+    if(_EST_KEY_ALIAS[al]) return _EST_KEY_ALIAS[al];
+    const ks=[...new Set(_estPer.filter(x=>_nzS(x.label)===_nzS(m.name)).map(x=>x.key))];
+    return ks.length===1?ks[0]:null;
+  };
+  const staffRow = (m,dt)=>{
+    const k=_staffKey(m);
+    const foto=k&&typeof _estResolvePhoto==='function'?_estResolvePhoto({key:k,label:m.name}):null;
+    const av=foto?`<img class="es-av" src="${foto}" style="--dc:#22D3EE" onerror="this.outerHTML='<span class=&quot;es-av ini&quot; style=&quot;--dc:#22D3EE&quot;>${_ini(m.name)}</span>'">`:`<span class="es-av ini" style="--dc:#22D3EE">${_ini(m.name)}</span>`;
+    const go=k?` onclick="showSection('estructura');_estOpenFicha('${String(k).replace(/'/g,"\\'")}')" title="Abrir su ficha"`:' style="cursor:default"';
+    return `<div class="es-row"${go}>${av}
+    <div style="flex:1;min-width:0"><div class="es-nm"${dt?' style="font-weight:700"':''}>${m.name}</div><div class="es-rol">${m.rol}</div></div>${k?'<i class="ti ti-chevron-right es-ch"></i>':''}</div>`;
+  };
   const card = (title,count,inner)=>`<div class="sh-card"><div class="sh-h"><span>${title}</span><em>${count}</em></div>${inner}</div>`;
   const golesHtml = p.goles?.length ? p.goles.filter(g=>g.nom&&!g.asistencia).map(g=>`<span class="sh-tg gold">${g.nom}${g.min?' · '+g.min:''}</span>`).join(' ') : '<span style="opacity:.5">—</span>';
   const noPrestaron = p.noPrestaron?.length ? card('No prestaron',p.noPrestaron.length,p.noPrestaron.map(n=>`<div class="sh-row"><span class="sh-nm"><button style="cursor:default;color:rgba(239,243,248,.6)">${n.nom}</button></span><span style="font-size:12px;color:rgba(239,243,248,.45)">${_clubCorto(n.club||'')}</span></div>`).join('')) : '';
