@@ -1115,6 +1115,15 @@ main{max-width:1000px;margin:0 auto;padding:1.25rem 1rem 5rem}
 .jf-star i{font-size:10px}
 .jf-c.on{background:#FCD34D;border-color:#FCD34D;color:#1b1500}
 .jf-star.on{color:#FCD34D;border-color:rgba(252,211,77,.6)}
+.jf-fam{position:static;width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.2);color:rgba(239,243,248,.6);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box}
+.jf-fam>i{font-size:10px}
+.jf-fam:hover,.jf-fam.open,.jf-fam:focus-visible{color:#F4F7FB;border-color:rgba(255,255,255,.45);outline:none}
+.jf-fam-pop{display:none;position:absolute;top:32px;left:10px;right:10px;z-index:30;padding:7px 10px;border-radius:10px;background:#0A1022;border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:11px;line-height:1.45;color:rgba(239,243,248,.85);text-align:left;cursor:default;white-space:normal}
+.jf-fam:hover .jf-fam-pop,.jf-fam.open .jf-fam-pop,.jf-fam:focus-within .jf-fam-pop{display:block}
+.jf-fam-pop::before{content:'';position:absolute;left:0;right:0;top:-12px;height:12px}
+.jf-fam-pop em{font-style:normal;color:rgba(239,243,248,.5)}
+.jf-fam-pop a{color:#F4F7FB;font-weight:600;cursor:pointer;text-decoration:none;border-bottom:1px dotted rgba(239,243,248,.35)}
+.jf-fam-pop a:hover{color:#8AD8FF;border-bottom-color:#8AD8FF}
 .jf-who{display:flex;align-items:flex-start;gap:10px}
 .jf-ph{position:relative;width:48px;height:48px;flex-shrink:0;cursor:pointer}
 .jf-ph-in{width:100%;height:100%;border-radius:50%;overflow:hidden;border:2px solid color-mix(in srgb,var(--cat,#8AD8FF) 60%,transparent);background:#1B2D50;display:flex;align-items:center;justify-content:center;font-weight:700;color:#8AD8FF}
@@ -6380,6 +6389,8 @@ const FAMILIA_PARES = [
   {a:'Nicolás Fonseca',       relA:'hijo de',    b:'Daniel Fonseca',     relB:'padre de'},
   {a:'Matías Fonseca',        relA:'hijo de',    b:'Daniel Fonseca',     relB:'padre de'},
   {a:'Alfonso Montero',       relA:'hijo de',    b:'Paolo Montero',      relB:'padre de'},
+  {a:'Paolo Montero',         relA:'hijo de',    b:'Julio Montero Castillo', relB:'padre de'},  // Felipe, 10/12/2026
+  {a:'Alfonso Montero',       relA:'nieto de',   b:'Julio Montero Castillo', relB:'abuelo de'},
   {a:'Rodrigo Zalazar',       relA:'hijo de',    b:'José Luis Zalazar',  relB:'padre de'}, // Felipe, 10/12/2026
   {a:'Mauro Zalazar',         relA:'hijo de',    b:'José Luis Zalazar',  relB:'padre de'},
   {a:'Mauro Zalazar',         relA:'hermano de', b:'Rodrigo Zalazar',    relB:'hermano de'},
@@ -6401,11 +6412,27 @@ window._famGo = function(nomEnc){
   }
   window._gnavGo('juveniles', nomEnc);
 };
-function _famHtml(nom){
+// Vínculo familiar (Felipe, 10/12/2026): un ícono redondo por tipo de vínculo, junto a la C y la estrella; al pasar el mouse (o tocar en celu) muestra «Padre de X», con cada nombre como link a su ficha.
+const FAM_ICONOS = {'padre de':'ti-man','hijo de':'ti-mood-kid','hermano de':'ti-users','abuelo de':'ti-old','nieto de':'ti-baby-carriage'};
+function _famHtml(nom){ return ''; }
+function _famBtn(nom){
   const fam = FAMILIA_JUGADORES[nom];
   if(!fam || !fam.length) return '';
-  return `<div class="fam-w">${fam.map(f=>`<span class="fam" onclick="event.stopPropagation();_famGo('${_encJs(f.nombre)}')" title="Ver ficha de ${f.nombre}"><em>${f.rel}</em><b>${f.nombre}</b><i class="ti ti-arrow-up-right"></i></span>`).join('')}</div>`;
+  const grupos = {};
+  fam.forEach(f=>{ (grupos[f.rel]=grupos[f.rel]||[]).push(f.nombre); });
+  const _y = (arr)=>arr.length<2?arr.join(''):arr.slice(0,-1).join(', ')+' y '+arr[arr.length-1];
+  const _Rel = (rel)=>rel.charAt(0).toUpperCase()+rel.slice(1);
+  return Object.entries(grupos).map(([rel,ns])=>{
+    const links = _y(ns.map(n=>`<a onclick="event.stopPropagation();_famGo('${_encJs(n)}')" title="Ver ficha de ${n}">${n}</a>`));
+    return `<span class="jf-fam" tabindex="0" aria-label="${_Rel(rel)} ${_y(ns)}" onclick="event.stopPropagation();_famToggle(this)"><i class="ti ${FAM_ICONOS[rel]||'ti-users'}"></i><span class="jf-fam-pop" onclick="event.stopPropagation()"><em>${_Rel(rel)}</em> ${links}</span></span>`;
+  }).join('');
 }
+window._famToggle = function(el){
+  const ab = el.classList.contains('open');
+  document.querySelectorAll('.jf-fam.open').forEach(x=>x.classList.remove('open'));
+  if(!ab) el.classList.add('open');
+};
+document.addEventListener('click',()=>document.querySelectorAll('.jf-fam.open').forEach(x=>x.classList.remove('open')));
 const setMayorNac = (nom, val) => { const d=getMayorNac(); if(val) d[nom]=val; else delete d[nom]; stor.set(KMayorNac,d,{allowShrink:true}); cloudPushDebounced(KMayorNac,d,{allowShrink:true}); };
 const _nacAge = (iso) => { if(!iso) return null; const [y,m,d]=iso.split('-').map(Number); const now=new Date(); const age=now.getFullYear()-y-(now.getMonth()+1<m||(now.getMonth()+1===m&&now.getDate()<d)?1:0); return age; };
 const _nacFmt = (iso) => { if(!iso) return ''; const [y,m,d]=iso.split('-'); return `${d}/${m}/${y}`; };
@@ -25620,7 +25647,7 @@ function renderJugadores(){
     ].join('');
     const _juvHtml=_allJuvBadges.map(b=>`<span class="jf-h" style="color:${b.color};background:${b.color}22">${b.label}</span>`).join('');
     return `<div class="jf${isRetOrDead?' off':''}${isFallecido?' jf-fal':(selOtra?' jf-ot':(isRetirado?' jf-ret':''))}" onclick="showJugador('${nomSafe}')" style="--cat:#22D3EE;cursor:pointer;${lesion?'border-color:#EF4444;':''}">
-    <div class="jf-top"><span></span><span class="jf-ico">
+    <div class="jf-top"><span></span><span class="jf-ico">${_famBtn(nom)}
       <button class="jf-c${isCapitan?' on':''}" onclick="event.stopPropagation();_toggleCapitan('${nomSafe}')" title="${isCapitan?'Quitar capitán':'Marcar como capitán'}">C</button>
       <button class="jf-star${isLeyenda?' on':''}" onclick="event.stopPropagation();_toggleLeyenda('${nomSafe}')" title="${isLeyenda?'Quitar leyenda':'Marcar como leyenda'}"><i class="ti ti-star${isLeyenda?'-filled':''}"></i></button>
     </span></div>
@@ -33077,7 +33104,7 @@ function _renderLocalHome(){
     const _fl=`<img src="https://flagcdn.com/w20/${j.clubPais||'uy'}.png" onerror="this.style.display='none'">`;
     const _avL=photo?`<img src="${photo}" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:'${initials}'}))">`:`<b>${initials}</b>`;
     return `<div class="jf${(isRetirado||isFallecido)?' off':''}" onclick="_localOpenJug('${nomSafe}')" style="--cat:#0EA5E9;cursor:pointer;${lesion?'border-color:#EF4444;':''}">
-    <div class="jf-top"><span></span><span class="jf-ico">
+    <div class="jf-top"><span></span><span class="jf-ico">${_famBtn(j.nom)}
       <button class="jf-c${isCapitan?' on':''}" onclick="event.stopPropagation();_toggleLocalCapitan('${nomSafe}')" title="${isCapitan?'Quitar capitán':'Marcar como capitán'}">C</button>
       <button class="jf-star${isLeyendaLocal?' on':''}" onclick="event.stopPropagation();_toggleLocalLeyenda('${nomSafe}')" title="${isLeyendaLocal?'Quitar leyenda':'Marcar como leyenda'}"><i class="ti ti-star${isLeyendaLocal?'-filled':''}"></i></button>
     </span></div>
@@ -41514,7 +41541,7 @@ function _gnavPhotoFor(r){
       return _c['ct-p:'+_sl]||null;
     }
     // ficha de jugador de la Mayor que además es DT (Forlán, Diego Pérez…): primero su foto de jugador ('mayor:'), nunca la de DT
-    if(r.section==='mayor'){ const _sl=String(r.nom||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,''); const _c=window._estPhotoCache||{}; if(r.foto||_c['mayor:'+_sl]) return r.foto||_c['mayor:'+_sl]; const _jj=(typeof JUGADORES!=='undefined')?JUGADORES[r.nom]:null; if(_jj&&(_jj.dtId||_jj.estKey)) return null; }
+    if(r.section==='mayor'){ const _sl=String(r.nom||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,''); const _c=window._estPhotoCache||{}; const _jj=(typeof JUGADORES!=='undefined')?JUGADORES[r.nom]:null; const _dtj=!!(_jj&&(_jj.dtId||_jj.estKey)); /* mismo orden que la ficha (10/12/2026): la foto cargada en la ficha manda sobre la foto base del código */ const _f=_c['mayor:'+_sl]||(_dtj?null:_c['ct-p:'+_sl])||window._getPhotoByName?.(r.nom)||r.foto; if(_f) return _f; if(_dtj) return null; }
     // cuerpo técnico de Juveniles que además fue jugador (Diego Pérez…): solo la foto de su ficha de DT, nunca la del jugador
     if(r.section==='juv_ct'){ const _ek=(typeof JUGADORES!=='undefined'&&JUGADORES[r.nom]&&JUGADORES[r.nom].estKey)||null; if(_ek){ const _c=window._estPhotoCache||{}; return r.foto||_c[_ek]||_c[window._sbSafeKey?window._sbSafeKey(_ek):_ek]||((typeof DT_MAYOR_HIST!=='undefined'&&DT_MAYOR_HIST.find(x=>x.name===r.nom))||{}).foto||null; } }
     // ficha de Estructura de alguien que además es jugador (Forlán, Álvaro Fernández…): solo su foto propia de DT, nunca la del jugador
@@ -45396,7 +45423,7 @@ function _juvFichaCard(p, hist, off, extraIcon){
       <span style="display:inline-flex;align-items:center;gap:8px">${_nonum?'':`<span class="jf-num">${p.num}</span>`}${_juvRegaloChip(p.nom,p.fechaNac)}</span>
       <span class="jf-ico">
         ${extraIcon?`<span class="jf-asc">${extraIcon}</span>`:''}
-        ${_btnC}${_btnS}
+        ${_famBtn(p.nom)}${_btnC}${_btnS}
       </span>
     </div>
     <div class="jf-who">
