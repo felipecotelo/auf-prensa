@@ -33744,8 +33744,9 @@ const LOCAL_PIZARRA=[
    tarjetas:[{nom:'Mauro Brasil',min:'73',col:'a'},{nom:'Andrew Teuten',min:'90+3',col:'a'}]},
   {id:2024090101, localId:'local-guatemala-2024', rival:'Guatemala', fecha:'2024-09-01', lugar:'Chase Stadium, Fort Lauderdale, Estados Unidos',
    gLocal:1, gRival:1, dtPartido:'Diego Pérez', confirmado:true,
-   lineup:{formation:'4-1-2-1-2', starters:{GK:'Guillermo De Amores',RB:'Franco Pizzichillo',CB2:'Hugo Magallanes',CB1:'Lucas Monzón',LB:'Diego Romero',
-     DM:'Santiago Cartagena',RM:'Luciano Cosentino',LM:'Gonzalo Larrazabal',AM:'Franco Catarozzi',ST1:'Matías Fonseca',ST2:'Lucas Pino'}},
+   // Felipe, 10/12/2026: fue 4-4-2, con Cosentino y Larrazabal por afuera; capitán De Amores.
+   lineup:{formation:'4-4-2', captain:'Guillermo De Amores', starters:{GK:'Guillermo De Amores',RB:'Franco Pizzichillo',CB2:'Hugo Magallanes',CB1:'Lucas Monzón',LB:'Diego Romero',
+     RM:'Luciano Cosentino',CM2:'Franco Catarozzi',CM1:'Santiago Cartagena',LM:'Gonzalo Larrazabal',ST1:'Matías Fonseca',ST2:'Lucas Pino'}},
    goles:{'Lucas Pino':1}, golMins:[{nom:'Lucas Pino',min:'20'}], golesRival:[66],
    subs:[{nom:'Alexander Machado',min:'56',por:'Matías Fonseca'},{nom:'Wiston Fernández',min:'60',por:'Santiago Cartagena'},{nom:'Nicolás Schiappacasse',min:'60',por:'Gonzalo Larrazabal'},
          {nom:'Agustín Alfaro',min:'60',por:'Diego Romero'},{nom:'Lucas Morales',min:'73',por:'Franco Pizzichillo'},{nom:'Guillermo Pereira',min:'73',por:'Hugo Magallanes'},
@@ -33767,7 +33768,15 @@ const LOCAL_PIZARRA=[
 function _seedLocalPizarra(){
   let list=[]; try{ list=JSON.parse(localStorage.getItem(LOCAL_PZ_KEY)||'[]')||[]; }catch(_){}
   const faltan=LOCAL_PIZARRA.filter(p=>!list.some(m=>m.id===p.id));
-  if(!faltan.length) return;
+  // Correcciones pedidas por Felipe sobre partidos ya sembrados: solo si la formación guardada sigue siendo la sembrada
+  // original (nunca pisa algo editado después a mano en la Pizarra).
+  let corr=false;
+  list.forEach(m=>{
+    if(m.id===2024090101 && m.lineup && m.lineup.formation==='4-1-2-1-2' && !m.lineup.captain && (m.lineup.starters||{}).DM==='Santiago Cartagena'){
+      const pz=LOCAL_PIZARRA.find(p=>p.id===m.id); m.lineup=JSON.parse(JSON.stringify(pz.lineup)); corr=true;
+    }
+  });
+  if(!faltan.length){ if(corr) stor.set(LOCAL_PZ_KEY,list); return; }
   faltan.forEach(p=>list.push(JSON.parse(JSON.stringify(p))));
   list.sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha)));
   stor.set(LOCAL_PZ_KEY,list);
