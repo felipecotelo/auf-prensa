@@ -1202,7 +1202,7 @@ const _mismoEquipo = (a, b) => { const A = _palabrasEq(a), B = _palabrasEq(b); r
 // homónimos (Liverpool de Uruguay vs. Liverpool FC).
 const _RES_STOP = new Set(['fc','cf','cr','club','rc','ssc','ac','as','sc','fk','sk','calcio','krc','afc','se','de','del','la','el','los','las','futbol','football','sv','tsg','vfl','vfb','bsc','cd','ud','sd','ca','hotspur','clube','esporte','foot','ball','regatas','da','do','dos']);
 // Nombres que la web guarda distinto de como los publica FotMob (clave: nombre de la web sin tildes, en minúsculas)
-const _RES_CLUB_ALIAS = { 'sporting de lisboa': ['Sporting CP'], 'ssc napoles': ['Napoli'], 'dinamo moscu': ['Dinamo Moscow', 'Dynamo Moscow'], 'real salt lake city': ['Real Salt Lake'], 'diriyah club': ['Al Diriyah', 'Diriyah'], 'cagliari calcio': ['Cagliari'], 'real betis balompie': ['Real Betis'], 'tottenham hotspur': ['Tottenham Hotspur', 'Tottenham'], 'liverpool fc': ['Liverpool'] };
+const _RES_CLUB_ALIAS = { 'sporting de lisboa': ['Sporting CP'], 'ssc napoles': ['Napoli'], 'dinamo moscu': ['Dinamo Moscow', 'Dynamo Moscow'], 'real salt lake city': ['Real Salt Lake'], 'diriyah club': ['Al Diriyah', 'Diriyah'], 'cagliari calcio': ['Cagliari'], 'real betis balompie': ['Real Betis'], 'tottenham hotspur': ['Tottenham Hotspur', 'Tottenham'], 'liverpool fc': ['Liverpool'], 'al diriyah fc': ['Diriyah', 'Al Diriyah'], 'rc deportivo a coruna': ['RC Deportivo', 'Deportivo La Coruña'], 'rc deportivo de la coruna': ['RC Deportivo', 'Deportivo La Coruña'] };
 const _RES_CC = { uy:'URU', ar:'ARG', br:'BRA', es:'ESP', it:'ITA', pt:'POR', 'gb-eng':'ENG', mx:'MEX', us:'USA', co:'COL', be:'BEL', cl:'CHI', sa:'KSA', fr:'FRA', de:'GER', nl:'NED', tr:'TUR', jp:'JPN', ec:'ECU', py:'PAR', pe:'PER', ve:'VEN', cn:'CHN', ae:'UAE', qa:'QAT', gr:'GRE', ch:'SUI', at:'AUT', ru:'RUS', se:'SWE', dk:'DEN', no:'NOR', pl:'POL', cz:'CZE', hr:'CRO', rs:'SRB', 'gb-sct':'SCO', kr:'KOR', in:'IND', hk:'HKG', au:'AUS' };
 function _resNorm(n) { return String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
 function _resTok(n) { return _resNorm(n).split(' ').filter(w => w && !_RES_STOP.has(w)); }
@@ -1215,7 +1215,7 @@ function _resMatch1(appName, appCc, fmName, fmCc) {
   if (sa.size === sb.size && sub(sa, sb)) return paisOk;                    // nombres idénticos
   // uno contenido en el otro: solo del mismo país y cuando lo que sobra es un prefijo/sufijo inocuo (Deportivo Toluca = Toluca, Real Betis Balompié = Real Betis);
   // así 'Independiente' no se confunde con 'Independiente Rivadavia'
-  const OK = new Set(['deportivo', 'real', 'balompie', 'athletic']);
+  const OK = new Set(['deportivo', 'real', 'balompie', 'athletic', 'al']); // «al»: artículo de los clubes árabes (Al-Diriyah FC = Diriyah, 10/12/2026)
   const extra = (x, y) => [...x].filter(t => !y.has(t)).every(t => OK.has(t));
   return !!(appCcc && appCcc === fmCc && ((sub(sa, sb) && extra(sb, sa)) || (sub(sb, sa) && extra(sa, sb))));
 }
@@ -1631,6 +1631,25 @@ app.post('/api/auf-stats/revisar', (req, res) => {
   if (aufStats.estado().corriendo) return res.json({ ok: true, yaCorriendo: true });
   aufStats.correr('pedido a mano').catch(e => console.warn('[auf-stats] error:', e.message));
   res.json({ ok: true, arranco: true });
+});
+
+// ── Avisos al celular de goles, asistencias, expulsiones y lesiones de los convocados de la Mayor en sus clubes (10/12/2026, ver alertas-convocados.js) ──
+let alertas = null;
+try {
+  alertas = require('./alertas-convocados').start({
+    dia365: ymd => _365Dia(ymd), detalle365: id => _365Detalle(id), resMatch: _resMatch,
+    jugClub: async () => { const rows = JSON.parse(await sbRequest('GET', '/rest/v1/sync_data?key=eq.auf4_jugclub&select=value') || '[]'); return rows[0] ? JSON.parse(rows[0].value) : {}; },
+  });
+} catch (e) { console.warn('[alertas] no se pudo iniciar:', e.message); }
+app.get('/api/alertas/estado', (req, res) => res.json(alertas ? alertas.estado() : { activo: false }));
+// Solo el dueño: link para suscribirse en la app ntfy (y, con ?probar=1, manda un aviso de prueba)
+app.get('/api/alertas/suscribir', async (req, res) => {
+  const cfg = auth.config(); const s = auth.verificar(cfg.secret, req.get('X-AUF-Session'));
+  if (cfg.enforce && (!s || s.r !== 'owner')) return res.status(401).json({ ok: false, error: 'Solo el dueño' });
+  if (!alertas || !alertas.topic()) return res.json({ ok: false, error: 'Sin tema de ntfy (falta AUTH_SECRET o NTFY_TOPIC)' });
+  const t = alertas.topic();
+  const prueba = req.query.probar ? await alertas.probar('✅ Avisos de Base Celeste activos', 'Acá te van a llegar los goles, asistencias, expulsiones y lesiones de los convocados.') : null;
+  res.json({ ok: true, topic: t, web: 'https://ntfy.sh/' + t, app: 'ntfy://ntfy.sh/' + t, prueba });
 });
 
 // ── Escrituras a Supabase desde la app, vía servidor (con sesión; ver auth.js) ──
