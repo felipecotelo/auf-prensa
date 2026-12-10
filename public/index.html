@@ -32467,7 +32467,7 @@ const SELECCION_LOCAL = {
   goleadores: [{nom:'Bruno Damiani',g:2, tmId:1110360, pos:'DEL'},{nom:'Lucas Pino',g:1, tmId:1072711, tmId:1072711, fechaNac:'2005-10-30'}],
   partidos: [
     {
-      id:'local-costa-rica-2024',
+      id:'local-costa-rica-2024', ventana:'Viaje a Costa Rica · mayo 2024',
       fecha:'31/05/2024', fechaISO:'2024-05-31',
       rival:'Costa Rica', rivalBandera:'🇨🇷',
       resultado:'0-0', localVisitante:'visitante',
@@ -32519,7 +32519,7 @@ const SELECCION_LOCAL = {
       noPrestaron:[],
     },
     {
-      id:'local-guatemala-2024',
+      id:'local-guatemala-2024', ventana:'Viaje a Estados Unidos · septiembre 2024',
       fecha:'01/09/2024', fechaISO:'2024-09-01',
       rival:'Guatemala', rivalBandera:'🇬🇹',
       resultado:'1-1', localVisitante:'visitante',
@@ -32576,7 +32576,7 @@ const SELECCION_LOCAL = {
       noPrestaron:[],
     },
     {
-      id:'local-gremio-2024',
+      id:'local-gremio-2024', ventana:'Amistosos en Uruguay · diciembre 2024',
       fecha:'05/12/2024', fechaISO:'2024-12-05',
       rival:'Gremio', rivalBandera:'🇧🇷',
       resultado:'2-1', localVisitante:'local',
@@ -32634,6 +32634,11 @@ const SELECCION_LOCAL = {
         {nom:'Maximiliano Silvera',club:'Peñarol', tmId:365827, fechaNac:'1997-09-05'},
       ],
     },
+  ],
+  // Próximos partidos (Felipe, 10/12/2026): aparte de `partidos` para que no sumen en Jugados ni en las fichas. Sin hora ni estadio hasta confirmarlos.
+  // Cuando se juegue, pasa a `partidos` con resultado, convocados, etc.
+  proximos: [
+    {id:'local-mexico-2027', ventana:'Viaje a México · enero 2027', fechaISO:'2027-01-28', rival:'México', tipo:'Amistoso', ciudad:'Querétaro, México', estadio:'', hora:'', nota:'A falta de la firma'},
   ],
 };
 
@@ -32940,7 +32945,24 @@ function _renderLocalHome(){
     'Gremio':'/escudos-local/gremio.png',
     'Grêmio':'/escudos-local/gremio.png',
   };
-  const cards = partidos.map(p=>{
+  const _MESL=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+  let _venPrev=null;
+  const _venHdr=v=>{ if(!v||v===_venPrev) return ''; _venPrev=v; return `<div class="jm-th">${v}</div>`; };
+  // Próximos: mismo patrón que los amistosos juveniles sin jugar («–» + «Hora por confirmar»), arriba de los jugados.
+  const proxCards = (SELECCION_LOCAL.proximos||[]).filter(p=>!p.fechaISO||p.fechaISO>=TODAY).sort((a,b)=>String(b.fechaISO).localeCompare(String(a.fechaISO))).map(p=>{
+    const iso = String(p.fechaISO||'').split('-');
+    const wd = p.fechaISO?new Date(p.fechaISO+'T12:00:00').toLocaleDateString('es-UY',{weekday:'long'}).replace(/^\w/,c=>c.toUpperCase()):'';
+    const h = (String(p.hora||'').match(/(\d{1,2}:\d{2})/)||[])[1];
+    const sub = [wd, h?h+'h':'', p.estadio?p.estadio+', '+p.ciudad:p.ciudad, p.nota?`<span style="color:#FCD34D">${p.nota.toLowerCase()}</span>`:''].filter(Boolean).join(' · ');
+    const crest = typeof _escudoSeleccion==='function'?_escudoSeleccion(p.rival,30):'';
+    return `${_venHdr(p.ventana)}<div class="jm-card" style="--cat:#22D3EE;cursor:default">
+      <span class="pz-d"><b>${iso[2]?parseInt(iso[2],10):''}</b><span>${iso[1]?_MESL[parseInt(iso[1],10)-1]:''} ${iso[0]||''}</span></span>
+      <span class="jm-esc">${crest}</span>
+      <span class="jm-mt"><b>Uruguay vs. <em>${p.rival}</em>${p.tipo?`<i class="jm-b">${p.tipo}</i>`:''}</b><span>${sub}</span></span>
+      ${h?`<span class="jm-sc"><b>${h}h</b><em>Por jugar</em></span>`:`<span class="jm-sc"><b style="color:rgba(239,243,248,.4)">–</b><em>Hora por confirmar</em></span>`}
+    </div>`;
+  }).join('');
+  const cards = proxCards + partidos.map(p=>{
     const [gf,gc] = p.resultado.split('-').map(Number);
     const rc = gf>gc?'#86EFAC':gf<gc?'#FCA5A5':'#FCD34D';
     const vl = gf>gc?'Victoria':gf<gc?'Derrota':'Empate';
@@ -32950,7 +32972,7 @@ function _renderLocalHome(){
     const crest = logo
       ? `<img src="${logo}" style="width:30px;height:30px;object-fit:contain" onerror="this.style.display='none'">`
       : (typeof _escudoSeleccion==='function'?_escudoSeleccion(p.rival,30):'');
-    return `<div class="jm-card" style="--cat:#22D3EE" onclick="_localOpenPartido('${p.id}')">
+    return `${_venHdr(p.ventana)}<div class="jm-card" style="--cat:#22D3EE" onclick="_localOpenPartido('${p.id}')">
       <span class="pz-d"><b>${iso[2]?parseInt(iso[2],10):''}</b><span>${iso[1]?MES[parseInt(iso[1],10)-1]:''} ${iso[0]||''}</span></span>
       <span class="jm-esc">${crest}</span>
       <span class="jm-mt"><b>Uruguay vs. <em>${p.rival}</em>${p.tipo?`<i class="jm-b">${p.tipo}</i>`:''}</b><span>${p.sede||''}</span></span>
