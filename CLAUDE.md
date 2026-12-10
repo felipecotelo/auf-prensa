@@ -79,6 +79,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 La app Recordatorios de la Mac, el Chrome de Felipe con sus sesiones (X, Transfermarkt, FotMob), las tareas programadas locales y los archivos de Dropbox viven en su Mac: esas tareas se hacen en una sesión local.
 
 ## Agregados de Felipe
+- Context7 (Felipe, 10/12/2026): `.mcp.json` del repo trae el MCP de Context7 (documentación actualizada de librerías y APIs, sin clave). Antes de tocar código que use una API externa (Supabase, Google Calendar, Express, FIFA) consultar Context7 en vez de confiar en la memoria. Desde la nube no anda (red bloqueada): se usa en sesiones locales.
 - Tono: español rioplatense, corto y directo.
 - Nunca decir «la nueva piel» para camisetas o indumentaria.
 - Precisión total al vincular escudos con clubes.
