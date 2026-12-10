@@ -1112,19 +1112,20 @@ main{max-width:1000px;margin:0 auto;padding:1.25rem 1rem 5rem}
 .jf-ico{display:inline-flex;align-items:center;gap:6px}
 .jf-asc{font-size:10px;color:#8AD8FF;font-weight:700}
 .jf-asc-c{cursor:default;box-sizing:border-box}
-.jf-asc-c i{font-size:10px}
+.jf-asc-c i{font-size:11px}
 .jf-c,.jf-star{width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:transparent;color:rgba(239,243,248,.45);font:700 8.5px inherit;font-family:inherit;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
-.jf-star i{font-size:10px}
+.jf-star i{font-size:11px}
 .jf-c.on{background:#FCD34D;border-color:#FCD34D;color:#1b1500}
 .jf-star.on{color:#FCD34D;border-color:rgba(252,211,77,.6)}
 .jf-fam{position:static;width:18px;height:18px;border-radius:50%;border:1px solid rgba(255,255,255,.2);color:rgba(239,243,248,.6);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;box-sizing:border-box}
-.jf-fam>i{font-size:10px}
+.jf-fam>i{font-size:11px}
 .jf-fam:hover,.jf-fam.open,.jf-fam:focus-visible{color:#F4F7FB;border-color:rgba(255,255,255,.45);outline:none}
 .jf-fam-pop{display:none;position:absolute;top:32px;left:10px;right:10px;z-index:30;padding:7px 10px;border-radius:10px;background:#0A1022;border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 20px rgba(0,0,0,.45);font-size:11px;line-height:1.45;color:rgba(239,243,248,.85);text-align:left;cursor:default;white-space:normal}
 .jf-fam:hover .jf-fam-pop,.jf-fam.open .jf-fam-pop,.jf-fam:focus-within .jf-fam-pop{display:block}
 .jf-fam-pop::before{content:'';position:absolute;left:0;right:0;top:-12px;height:12px}
 .jf-fam-pop em{font-style:normal;color:rgba(239,243,248,.5)}
 .jf-fam-pop a{color:#F4F7FB;font-weight:600;cursor:pointer;text-decoration:none;border-bottom:1px dotted rgba(239,243,248,.35)}
+.jf-fam-l+.jf-fam-l{margin-top:2px}
 .jf-fam-pop a:hover{color:#8AD8FF;border-bottom-color:#8AD8FF}
 #jug-modal-body .jf-fam-pop{top:52px;left:16px;right:16px}
 .jf-fam-rail{position:absolute;right:-11px;top:50%;transform:translateY(-50%);z-index:6;display:flex;flex-direction:column;gap:7px}
@@ -6421,7 +6422,6 @@ window._famGo = function(nomEnc){
   window._gnavGo('juveniles', nomEnc);
 };
 // Vínculo familiar (Felipe, 10/12/2026): un ícono redondo por tipo de vínculo, junto a la C y la estrella; al pasar el mouse (o tocar en celu) muestra «Padre de X», con cada nombre como link a su ficha.
-const FAM_ICONOS = {'padre de':'ti-man','hijo de':'ti-mood-kid','hermano de':'ti-users','abuelo de':'ti-old','nieto de':'ti-baby-carriage'};
 function _famHtml(nom){ return ''; }
 function _famBtn(nom){
   const fam = FAMILIA_JUGADORES[nom];
@@ -6430,10 +6430,10 @@ function _famBtn(nom){
   fam.forEach(f=>{ (grupos[f.rel]=grupos[f.rel]||[]).push(f.nombre); });
   const _y = (arr)=>arr.length<2?arr.join(''):arr.slice(0,-1).join(', ')+' y '+arr[arr.length-1];
   const _Rel = (rel)=>rel.charAt(0).toUpperCase()+rel.slice(1);
-  return Object.entries(grupos).map(([rel,ns])=>{
-    const links = _y(ns.map(n=>`<a onclick="event.stopPropagation();_famGo('${_encJs(n)}')" title="Ver ficha de ${n}">${n}</a>`));
-    return `<span class="jf-fam" tabindex="0" aria-label="${_Rel(rel)} ${_y(ns)}" onclick="event.stopPropagation();_famToggle(this)"><i class="ti ${FAM_ICONOS[rel]||'ti-users'}"></i><span class="jf-fam-pop" onclick="event.stopPropagation()"><em>${_Rel(rel)}</em> ${links}</span></span>`;
-  }).join('');
+  // Un solo ícono de familia (Felipe, 10/12/2026); el cartel lista todos los vínculos, uno por línea.
+  const lineas = Object.entries(grupos).map(([rel,ns])=>`<div class="jf-fam-l"><em>${_Rel(rel)}</em> ${_y(ns.map(n=>`<a onclick="event.stopPropagation();_famGo('${_encJs(n)}')" title="Ver ficha de ${n}">${n}</a>`))}</div>`).join('');
+  const tip = Object.entries(grupos).map(([rel,ns])=>_Rel(rel)+' '+_y(ns)).join(' · ');
+  return `<span class="jf-fam" tabindex="0" aria-label="${tip}" onclick="event.stopPropagation();_famToggle(this)"><i class="ti ti-users-group"></i><span class="jf-fam-pop" onclick="event.stopPropagation()">${lineas}</span></span>`;
 }
 // En las fichas los círculos van sobre el borde derecho (Felipe, 10/12/2026).
 function _famRail(nom){ const h=_famBtn(nom); return h?`<span class="jf-fam-rail">${h}</span>`:''; }
