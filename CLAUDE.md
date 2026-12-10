@@ -6,6 +6,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - Siempre `git pull` antes de editar (puede haber cambios de otras sesiones).
 - **Cómo se publica (regla única para todas las sesiones, locales o del proyecto, 01/12/2026):** lo que Felipe pide se hace de punta a punta y **directo a `main`, sin PR y sin pedirle que apruebe nada**: probar en local (renderizado), pushear, verificar en producción y, si falla, revertir. No juntar cambios ni posponer. Solo preguntar si hay riesgo real de perder datos o ambigüedad de diseño. Avisar al terminar, corto. Commits con la línea final `Co-Authored-By:` del modelo que corresponda.
 - **Nunca `git add -A`** ni `git add public`: un add masivo borró 321 fotos y escudos de producción. Agregar archivos concretos (`git add public/index.html`) y mirar `--stat` antes de pushear.
+- **Hooks (10/12/2026):** `.claude/settings.json` frena solo `git add -A`/`.`/`public`, `git commit -a`, `git push --force`, commits o pushes que borren archivos de `public/` y `{{` en `public/index.html`. Si un borrado en `public/` es a propósito y Felipe lo pidió, se repite el comando con `AUF_OK_BORRAR=1`. Nunca desactivar los hooks para pasar.
 - Código: casi todo en `public/index.html` (JS/CSS/datos en un solo archivo), más `server.js` y `fifa-sync.js`.
 - Al insertar CSS con scripts Python, ojo con las llaves dobles `{{ }}` en strings que no son f-string: rompieron toda la hoja de estilos una vez. Revisar CSS además de JS.
 - Probar en local antes de pushear: `python3 -m http.server 3012 --directory public` y abrir `localhost:3012/index.html`. Todo cambio visual se mira renderizado (captura), no alcanza con «se ve bien por el código».
@@ -87,7 +88,7 @@ La app Recordatorios de la Mac, el Chrome de Felipe con sus sesiones (X, Transfe
 - Nunca decir «la nueva piel» para camisetas o indumentaria.
 - Precisión total al vincular escudos con clubes.
 - Cada regla nueva que se fije con Felipe se agrega también a este CLAUDE.md.
-- Navegador: usar siempre el Chrome «Browser 3» (deviceId 8394ad6f), que es el que tiene Base Celeste con la sesión de dueño, sin preguntar (01/12/2026; Browser 1 y 2 no la tienen).
+- Navegador (corregido 02/12/2026): identificar el Chrome siempre por id, nunca por nombre («Browser N» cambia). Base Celeste con sesión de dueño = 8394ad6f (usarlo sin preguntar). Redes de la Selección (X @Uruguay, TikTok, Instagram, Meta Business Suite, YouTube, planilla de métricas) = b4149c14, perfil «Trabajo». Al terminar, cerrar todas las pestañas que abrió Claude, nunca las de Felipe.
 - Datos de AUF: verificarlos siempre en auf.org.uy (o buscando en Google «<jugador> AUF») sin pedírselos a Felipe (01/12/2026).
 - PDF e informes (Felipe, 08/12/2026): **estética siempre la de la app** (fondo navy, tarjetas redondeadas con borde del color de categoría `CAT_PAL`, celeste `--cel`, Inter/Space Grotesk, colores de resultados de la app). **Saltos de página ordenados:** ningún título ni sección queda partido entre hojas; cada bloque arranca en hoja nueva o con su título pegado a la tabla, filas sin cortar, y se mira cada página renderizada antes de entregar.
 - Resumen de partidos por año: en cada partido va el DT de ese partido (no el de la categoría), verificado; sin fuente queda marcado (Felipe, 08/12/2026).
