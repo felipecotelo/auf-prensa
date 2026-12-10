@@ -10717,9 +10717,12 @@ function _recConvJuevesDerivados(){
       cats.filter(([k])=>marc.includes(k)).forEach(([k,lbl])=>{
         const g=`convc|${k}|${T}`, ult=_juvUltimoEntreno(k), vence=(ult&&ult>T&&ult<lun)?ult:T, cargada=_recConvCargada(k,lun,dom);
         const i3=`convp|${k}|${T}`, m3=manual[i3]||{}, h3=!!m3.hecho||cargada;
-        out.push({id:i3,titulo:`Pedir la convocatoria de la ${lbl.toLowerCase()}`,detalle:`${sem} · la manda Gerencia Deportiva`+(vence>T?` · la vigente entrena hasta el ${f(vence)}`:''),vence,hora:'10:00',etiqueta:lbl,secuencial:true,grupo:g,orden:1,hecho:h3,hechoEn:h3?(m3.hechoEn||new Date().toISOString()):null});
+        // Si la vigente entrena después del jueves, la nueva sale recién al terminar el último entrenamiento (Calendar) y, si no, al día siguiente (Felipe, 09/12/2026).
+        let hv='10:00'; if(vence>T){ try{ const en=(typeof _covEntrenosDe==='function'?_covEntrenosDe(k,vence):[]).filter(e=>e&&e.fin).sort((a,b)=>a.fin<b.fin?-1:1); if(en.length) hv=en[en.length-1].fin; }catch(_){} }
+        const dsem=d=>['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][new Date(d+'T12:00:00').getDay()];
+        out.push({id:i3,titulo:`Pedir la convocatoria de la ${lbl.toLowerCase()}`,detalle:`${sem} · la manda Gerencia Deportiva`+(vence>T?` · la vigente entrena hasta el ${dsem(vence)} ${f(vence)}: sale con suerte ese día; si no, el ${dsem(_recSumarDias(vence,1))}`:''),vence,hora:hv,etiqueta:lbl,secuencial:true,grupo:g,orden:1,hecho:h3,hechoEn:h3?(m3.hechoEn||new Date().toISOString()):null});
         const id=`convj|${k}|${T}`, mn=manual[id]||{};
-        out.push({id,titulo:`Publicar la convocatoria de la semana que viene: ${lbl.toLowerCase()}${mn.no?' · no hay':''}`,detalle:`${sem} · si al final no entrenan, tocá «no hay»`,vence,hora:'10:00',etiqueta:lbl,derivado:true,secuencial:true,grupo:g,orden:2,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
+        out.push({id,titulo:`Publicar la convocatoria de la semana que viene: ${lbl.toLowerCase()}${mn.no?' · no hay':''}`,detalle:`${sem} · si al final no entrenan, tocá «no hay»`,vence,hora:hv,etiqueta:lbl,derivado:true,secuencial:true,grupo:g,orden:2,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
       });
     });
   }catch(e){ console.warn('recordatorios de convocatorias del jueves:',e); }
