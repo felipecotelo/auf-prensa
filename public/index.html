@@ -9407,7 +9407,7 @@ function _redesTipsBody(c,isMob){
   if(!c||!c.tips||!c.tips.length){
     const rect=w=>`<div style="height:11px;width:${w}%;border-radius:6px;background:${isMob?'rgba(255,255,255,.08)':'#EEF1F5'};margin:7px 0"></div>`;
     return c&&c.error
-      ? `<div style="font-size:12px;color:${mu};padding:6px 0">No se pudieron generar los tips ahora. <a href="#" onclick="event.preventDefault();showSection('redes')" style="color:inherit;font-weight:700;text-decoration:underline">Ver Redes</a></div>`
+      ? `<div style="font-size:12px;color:${mu};padding:6px 0">${c.sinCredito?'Los tips están en pausa: la cuenta de la API de IA (Anthropic) se quedó sin crédito.':'No se pudieron generar los tips ahora; se reintenta solo en unos minutos.'} <a href="#" onclick="event.preventDefault();showSection('redes')" style="color:inherit;font-weight:700;text-decoration:underline">Ver Redes</a></div>`
       : `<div style="padding:4px 0">${rect(92)}${rect(78)}${rect(88)}${rect(70)}<div style="font-size:11px;color:${mu};margin-top:6px">Analizando las redes de la Selección…</div></div>`;
   }
   const items=c.tips.map(t=>{
@@ -9421,7 +9421,7 @@ function _redesTipsBody(c,isMob){
   const fecha=c.generado?new Date(c.generado).toLocaleDateString('es-UY',{day:'numeric',month:'short'}):'';
   return `<div style="margin-top:-4px">${items}</div>
     <div style="display:flex;justify-content:space-between;gap:10px;align-items:center;border-top:1px solid ${bd};padding-top:8px;margin-top:2px;font-size:10.5px;color:${mu}">
-      <span>Generado con IA${fecha?' · '+fecha:''}${c.buscoWeb?' · con búsqueda web':' · sin búsqueda web'}</span>
+      <span>Generado con IA${fecha?' · '+fecha:''}${c.viejo==='cargando'?' · actualizando…':c.viejo?(c.sinCredito?' · sin crédito en la API de IA, son los últimos':' · no se pudieron actualizar, son los últimos'):(c.buscoWeb?' · con búsqueda web':' · sin búsqueda web')}</span>
       <a href="#" onclick="event.preventDefault();showSection('redes')" style="color:inherit;font-weight:700;text-decoration:underline">Ver Redes</a>
     </div>`;
 }
@@ -9433,7 +9433,7 @@ window._loadRedesTips=async function(){
       window._redesTipsP=(async()=>{
         const r=await fetch('/api/redes-tips',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({resumen:_redesTipsResumen()})});
         const d=await r.json();
-        if(!d.ok||!d.tips?.length) throw new Error(d.error||'sin tips');
+        if(!d.ok||!d.tips?.length){ const e=new Error(d.error||'sin tips'); e.sinCredito=/credit balance/i.test(String(d.error||'')); throw e; }
         const v={fecha:TODAY,tips:d.tips,generado:d.generado,buscoWeb:!!d.buscoWeb};
         try{ localStorage.setItem('inicio-redes-tips2',JSON.stringify(v)); }catch(_){}
         return v;
@@ -9442,8 +9442,13 @@ window._loadRedesTips=async function(){
     const v=await window._redesTipsP;
     document.querySelectorAll('.inicio-redes-body').forEach(el=>{ el.innerHTML=_redesTipsBody(v,window.innerWidth<=600); });
   }catch(e){
+    // Si falla (sin crédito, caída de la API), se muestran los últimos tips buenos en vez del error, y se reintenta
+    // solo a los 10 minutos (Felipe, 10/12/2026).
     window._redesTipsP=null;
-    document.querySelectorAll('.inicio-redes-body').forEach(el=>{ el.innerHTML=_redesTipsBody({error:true},window.innerWidth<=600); });
+    let ult=null; try{ ult=JSON.parse(localStorage.getItem('inicio-redes-tips2')||'null'); }catch(_){}
+    const v=ult&&ult.tips?.length?Object.assign({},ult,{viejo:true,sinCredito:!!e?.sinCredito}):{error:true,sinCredito:!!e?.sinCredito};
+    document.querySelectorAll('.inicio-redes-body').forEach(el=>{ el.innerHTML=_redesTipsBody(v,window.innerWidth<=600); });
+    clearTimeout(window._redesTipsRetry); window._redesTipsRetry=setTimeout(()=>{ if(document.querySelector('.inicio-redes-body')) window._loadRedesTips(); },10*60*1000);
   }
 };
 function renderInicioRedes(){
@@ -9455,7 +9460,7 @@ function renderInicioRedes(){
       return _inicioBox('Redes','Todavía no cargaste números de redes de este mes. <a href="#" onclick="event.preventDefault();showSection(\'redes\')" style="color:inherit;font-weight:700;text-decoration:underline">Cargarlos ahora →</a>','#EF4444',isMob);
     }
     let c=null; try{ c=JSON.parse(localStorage.getItem('inicio-redes-tips2')||'null'); }catch(_){}
-    const hoy=c&&c.fecha===TODAY&&c.tips?.length?c:null;
+    const hoy=c&&c.tips?.length?(c.fecha===TODAY?c:Object.assign({},c,{viejo:'cargando'})):null;
     setTimeout(window._loadRedesTips,0);
     return _inicioBox('Redes',`<div class="inicio-redes-body">${_redesTipsBody(hoy,isMob)}</div>`,'#EF4444',isMob);
   }catch(_){ return ''; }
