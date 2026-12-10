@@ -10527,7 +10527,7 @@ function _recExtraDerivados(){
           const _hhmm=m=>{ m=Math.min(m,23*60+59); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); };
           const hPub=_fin!=null?_hhmm(_fin+60):'23:00', hLink=_fin!=null?_hhmm(_fin+120):'23:00', _ini=hm?(+hm[1])+':'+hm[2]:'';
           const pubOk=i<0?!!rc.publicado:!!(rc.publicadoExtra||[])[i], linkOk=i<0?!!rc.link:!!(rc.linkExtra||[])[i];
-          out.push({id:`covpub|${cat.key}|${D}`,titulo:`Publicar de entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)}${_ini?` · entrenamiento a las ${_ini}h`:''}`,vence:D,hora:hPub,sinHora:_fin==null,etiqueta:cat.label,orden:1,hecho:pubOk,hechoEn:pubOk?new Date().toISOString():null});
+          out.push({id:`covpub|${cat.key}|${D}`,titulo:`Publicar las fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)}${_ini?` · entrenamiento a las ${_ini}h`:''}`,vence:D,hora:hPub,sinHora:_fin==null,etiqueta:cat.label,orden:1,hecho:pubOk,hechoEn:pubOk?new Date().toISOString():null});
           if(pubOk||linkOk) out.push({id:`covlink|${cat.key}|${D}`,titulo:`Enviar a plantel y staff el link de fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)} · después de publicar`,vence:D,hora:hLink,sinHora:_fin==null,etiqueta:cat.label,orden:2,hecho:linkOk,hechoEn:linkOk?new Date().toISOString():null});
         });
       });
@@ -11480,7 +11480,7 @@ function _recTick(r,hecho,oscuro){
 function _recEtiqueta(r){
   const d=_recDue(r), hoy0=new Date(); hoy0.setHours(0,0,0,0);
   const dias=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-hoy0)/86400000);
-  const hh=(r.hora||'09:00');
+  const hh=(r.hora||'09:00')+'h'; // hora con la h pegada (19:00h)
   if(r.sinHora){ // sin horario (depende de otro área): solo el día; si es importante va en rojo
     const rojo=_recNivel(r)==='rojo';
     if(dias<0) return {t:`vencido ${-dias===1?'ayer':'hace '+(-dias)+' días'}`,c:rojo?'#DC2626':'#D97706',bg:rojo?'#FEE2E2':'#FEF3C7'};
@@ -11488,8 +11488,10 @@ function _recEtiqueta(r){
     return {t:'mañana',c:rojo?'#DC2626':'#64748B',bg:rojo?'#FEE2E2':'#F1F5F9'};
   }
   if(dias<0) return {t:`vencido ${-dias===1?'ayer':'hace '+(-dias)+' días'}`,c:'#D97706',bg:'#FEF3C7'};
-  if(dias===0) return {t:d<new Date()?`hoy ${hh} · ya es hora`:`hoy ${hh}`,c:d<new Date()?'#DC2626':'#0369A1',bg:d<new Date()?'#FEE2E2':'#E0F2FE'};
-  return {t:`mañana ${hh}`,c:'#64748B',bg:'#F1F5F9'};
+  // Postergado con «mañana» / «+1 día» (Felipe, 10/12/2026): el chip lo dice, para que no parezca que el aviso de ayer vence hoy por error.
+  const pos=r.postergado?' · postergado':'';
+  if(dias===0) return {t:d<new Date()?`hoy ${hh} · ya es hora${pos}`:`hoy ${hh}${pos}`,c:d<new Date()?'#DC2626':'#0369A1',bg:d<new Date()?'#FEE2E2':'#E0F2FE'};
+  return {t:`mañana ${hh}${pos}`,c:'#64748B',bg:'#F1F5F9'};
 }
 const _recEsc=t=>String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 function renderInicioRecordatorios(){ return _recConCache(renderInicioRecordatoriosRaw); }
