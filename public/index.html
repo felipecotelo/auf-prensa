@@ -12003,7 +12003,19 @@ window._recHecho=function(id){
     if(typeof renderInicio==='function') renderInicio();
     return;
   }
-  const l=_recGet(); const r=l.find(x=>x.id===id); if(!r) return;
+  const l=_recGet(); const r=l.find(x=>x.id===id);
+  if(!r){
+    // Recordatorios armados por código (fotos de juveniles, lista del Sudamericano, etc.) que no están en la lista de prefijos de arriba:
+    // el tilde se guarda en auf4_rec_manual igual que los demás, así ninguno queda sin poder tildarse (Felipe, 9/12/2026).
+    let deriv=false; try{ deriv=_recExtraDerivados().some(x=>x.id===id); }catch(_){}
+    if(!deriv) return;
+    const man=stor.get('auf4_rec_manual',{}), cur=man[id]||{};
+    man[id]= cur.hecho ? {} : {hecho:true,hechoEn:new Date().toISOString()};
+    stor.set('auf4_rec_manual',man);
+    const n=document.getElementById('rec-noti'); if(n) n.remove();
+    if(typeof renderInicio==='function') renderInicio();
+    return;
+  }
   if(r.hecho){ r.hecho=false; delete r.hechoEn; }   // tocar el tick lo destilda
   else { r.hecho=true; r.hechoEn=new Date().toISOString(); }
   stor.set(KRecordatorios,l);
