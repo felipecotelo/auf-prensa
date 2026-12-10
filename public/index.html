@@ -10427,6 +10427,15 @@ function _recPartidosDerivados(){
           if(_aAl&&_aH>'19:00'&&D>_aV){ _aV=D; _aH='10:00'; _aAl=false; }
           out.push({id,titulo:'Conseguir la alineación de '+lbl+' y cargarla en la app',detalle:'Partido '+D.split('-').reverse().join('/')+hora+' · se la pedimos al CT',vence:_aV,hora:_aH,etiqueta:metaCat(cat),...(_aAl?{alVencer:true}:{}),
             hecho:nStart>=nMax||!!mn.hecho,hechoEn:(nStart<nMax&&mn.hecho)?mn.hechoEn:null});
+          // Partidos juveniles televisados (Felipe, 10/12/2026: «como va por TV, comunicamos alineación»): `m.porTV` o la fecha en `tvFechas` del torneo.
+          // «Publicar alineación» el día del partido, 1:30h antes del inicio (mismo criterio que tv4 de AUFtv).
+          const _TT=(m.torneo&&(window.TORNEOS_AMISTOSOS||{})[m.torneo])||{};
+          if(D===TODAY||D===_recSumarDias(TODAY,1)) if(m.porTV||(_TT.tvFechas||[]).includes(D)){
+            const ida='alipub|'+uid, ma=manual[ida]||{}, _th=(String(m.hora||'').match(/(\d{1,2}):(\d{2})/));
+            let _ph='12:00'; if(_th){ const mi=Math.max(parseInt(_th[1],10)*60+parseInt(_th[2],10)-90,0); _ph=String(Math.floor(mi/60)).padStart(2,'0')+':'+String(mi%60).padStart(2,'0'); }
+            out.push({id:ida,titulo:'Publicar alineación de '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+hora+' · va por TV · 1:30h antes',vence:D,hora:_ph,etiqueta:metaCat(cat),importante:true,
+              hecho:!!ma.hecho,hechoEn:ma.hecho?ma.hechoEn:null});
+          }
         }
         if(cat!=='fifamayor' && D<=TODAY && D>=_recSumarDias(TODAY,-10)){
           const completa=m.gLocal!=null&&m.gRival!=null&&nStart>=nMax&&!!(m.lineup||{}).captain&&!!m.dtPartido&&Array.isArray(m.subs)&&m.subs.length>0;
@@ -12052,7 +12061,7 @@ window._recNoAplica=function(id){
 window._recHecho=function(id){
   const _mc=String(id).match(/^cov(pub|link)\|([a-z0-9]+)\|(\d{4}-\d{2}-\d{2})$/);
   if(_mc){ window._covSetDesdeRec(_mc[1],_mc[2],_mc[3]); const n=document.getElementById('rec-noti'); if(n) n.remove(); if(typeof renderInicio==='function') renderInicio(); return; }
-  if(/^(alin|ficha|infdis|pub|sem|bebes|tv[1-6]|tw6?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|hito)\|/.test(String(id))){
+  if(/^(alin|alipub|ficha|infdis|pub|sem|bebes|tv[1-6]|tw6?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|hito)\|/.test(String(id))){
     const man=stor.get('auf4_rec_manual',{}), cur=man[id]||{};
     const keep=Array.isArray(cur.cats)?{cats:cur.cats}:{}; // «qué categorías entrenan» se conserva al tildar/destildar
     man[id]= cur.hecho ? keep : {...keep,hecho:true,hechoEn:new Date().toISOString()};
@@ -38587,7 +38596,8 @@ const COPA_UC_2026 = {
   icon:'🏟️',
   color:'#2563EB',
   tipo:'amistoso',
-  soloInforme:true, // Felipe, 9/12/2026: de estos partidos solo se publica el informe post-partido (resultado, titulares e ingresaron para el diseñador); sin clips de goles
+  soloInforme:true,
+  tvFechas:['2026-12-10','2026-12-11'], // partidos televisados: se publica la alineación (Felipe, 10/12/2026) // Felipe, 9/12/2026: de estos partidos solo se publica el informe post-partido (resultado, titulares e ingresaron para el diseñador); sin clips de goles
   fecha:'9 – 13 dic 2026 · Santiago de Chile',
   infoGeneral:{
     'Nombre oficial':'XIX Torneo Internacional de Fútbol Copa UC By Pullman Hoteles 2026',
