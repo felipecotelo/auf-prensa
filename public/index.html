@@ -9448,7 +9448,10 @@ window._loadRedesTips=async function(){
     let ult=null; try{ ult=JSON.parse(localStorage.getItem('inicio-redes-tips2')||'null'); }catch(_){}
     const v=ult&&ult.tips?.length?Object.assign({},ult,{viejo:true,sinCredito:!!e?.sinCredito}):{error:true,sinCredito:!!e?.sinCredito};
     document.querySelectorAll('.inicio-redes-body').forEach(el=>{ el.innerHTML=_redesTipsBody(v,window.innerWidth<=600); });
-    clearTimeout(window._redesTipsRetry); window._redesTipsRetry=setTimeout(()=>{ if(document.querySelector('.inicio-redes-body')) window._loadRedesTips(); },10*60*1000);
+    // Tope de 3 reintentos por día y por navegador, para que un error que cobre (respuesta mal armada) no queme crédito.
+    let n=0; try{ const q=JSON.parse(localStorage.getItem('inicio-redes-tips-reint')||'{}'); n=q.fecha===TODAY?q.n:0; }catch(_){}
+    if(n<3){ try{ localStorage.setItem('inicio-redes-tips-reint',JSON.stringify({fecha:TODAY,n:n+1})); }catch(_){}
+      clearTimeout(window._redesTipsRetry); window._redesTipsRetry=setTimeout(()=>{ if(document.querySelector('.inicio-redes-body')) window._loadRedesTips(); },10*60*1000); }
   }
 };
 function renderInicioRedes(){
