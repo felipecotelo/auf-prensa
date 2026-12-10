@@ -11442,6 +11442,9 @@ window._recPosponer=function(id){
   if(typeof toast==='function'){ const d=new Date(nuevo+'T12:00:00'); toast('Postergado al '+['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][d.getDay()]+' '+nuevo.slice(8,10)+'/'+nuevo.slice(5,7)); }
   if(typeof renderInicio==='function') renderInicio(); if(typeof renderRecordatorios==='function') try{ renderRecordatorios(); }catch(_){}
 };
+// Botón chico («no aplica», «resolver», «no hay»…): va dentro de la fila del chip y «mañana», que no baja de línea (Felipe, 10/12/2026).
+// Los grupos de varios botones (convEnt, idas, paquete) siguen aparte, en su propia línea.
+function _recNoAplicaPartes(r,hecho){ const h=_recNoAplicaBtn(r,hecho)||''; return /flex-wrap:wrap/.test(h)?{fila:'',aparte:h}:{fila:h.replace('style="','style="white-space:nowrap;flex-shrink:0;'),aparte:''}; }
 function _recNoAplicaBtn(r,hecho){
   if(r.pkgRival&&!hecho){ const rv=String(r.pkgRival).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); const b=(t,fn,c)=>`<button data-r="${rv}" data-i="${r.pkgId}" onclick="event.stopPropagation();${fn}(this.dataset.r,this.dataset.i)" style="border:1px solid ${c};background:none;color:${c};cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 12px;white-space:nowrap">${t}</button>`; if(r.pkgHecho){ const bh=(t,rs,c)=>`<button data-r="${rv}" data-i="${r.pkgId}" onclick="event.stopPropagation();_pkgHecho(this.dataset.r,this.dataset.i,'${rs}')" style="border:1px solid ${c};background:none;color:${c};cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 12px;white-space:nowrap">${t}</button>`; return `<span style="display:inline-flex;gap:5px">${bh('Sí, se hizo','si','#16A34A')}${bh('No se hizo','no','#DC2626')}</span>`; } return `<span style="display:inline-flex;gap:5px">${b('Sí','_pkgSi','#0EA5E9')}${b('No','_pkgNo','#64748B')}</span>`; }
   if(r.idaFecha&&!hecho){ const b=(t,m,pg)=>`<button onclick="event.stopPropagation();_idaResp('${r.idaFecha}','${m}','${pg}')" style="border:1px solid #0EA5E9;background:none;color:#0369A1;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap">${t}</button>`; return `<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${b('Mi auto','propio','')}${b('Otro auto · AUF','otro','AUF')}${b('Otro auto','otro','')}</span>`; }
@@ -11509,8 +11512,8 @@ function renderInicioRecordatoriosRaw(){
         ${r.detalle?`<div style="font-size:11px;color:${isMob?'rgba(239,243,248,.5)':'var(--muted)'};margin-top:1px">${_catBold(_recEsc(r.detalle))}</div>`:''}
       </div>
       <span style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0;${isMob?'flex:1 1 calc(100% - 26px);margin-left:26px;':'flex-shrink:0;'}"><span title="${_recEsc(hecho?'hecho':e.t)}" style="${isMob?'margin-right:auto;':''}font-size:10px;font-weight:700;color:${hecho?'#15803D':e.c};background:${hecho?(isMob?'rgba(22,163,74,.18)':'#DCFCE7'):(isMob?'rgba(255,255,255,.08)':e.bg)};border-radius:6px;padding:2px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">${hecho?'hecho':e.t}</span>
-      ${!hecho?`<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;flex-shrink:0">${r.copiar?_recCopiarBtn(r):''}${_recNivelBtns(r)}${_recPospBtn(r)}</span>`:''}</span>
-      ${r.derivado&&!hecho?`<span style="align-self:center">${_recNoAplicaBtn(r,hecho)}</span>`:''}
+      ${!hecho?`<span style="display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap;flex-shrink:0">${r.copiar?_recCopiarBtn(r):''}${_recNivelBtns(r)}${_recPospBtn(r)}${r.derivado?_recNoAplicaPartes(r,hecho).fila:''}</span>`:''}</span>
+      ${r.derivado&&!hecho&&_recNoAplicaPartes(r,hecho).aparte?`<span style="align-self:center">${_recNoAplicaPartes(r,hecho).aparte}</span>`:''}
     </div>`;
   }).join('');
   return `<div id="rec-box" style="scroll-margin-top:150px">${_inicioBox('🔔 Recordatorios', rows, '#0EA5E9', isMob)}</div>`;
@@ -11539,7 +11542,7 @@ function _recDockRenderRaw(){
     d.innerHTML=`🔔<span style="position:absolute;top:-4px;right:-4px;background:#0EA5E9;color:#fff;font-size:10px;font-weight:800;border-radius:9px;padding:1px 6px">${pend.length||'✓'}</span>`;
     d.onclick=()=>{ try{ localStorage.setItem('rec-dock-min-'+TODAY,'0'); }catch(_){} _recDockRender(); };
   } else {
-    d.style.cssText='position:fixed;right:14px;top:150px;z-index:8000;width:300px;max-height:calc(100vh - 160px);overflow-y:auto;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 8px 26px rgba(0,0,0,.12);padding:12px 14px';
+    d.style.cssText='position:fixed;right:14px;top:150px;z-index:8000;width:360px;max-height:calc(100vh - 160px);overflow-y:auto;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 8px 26px rgba(0,0,0,.12);padding:12px 14px';
     d.title=''; d.onclick=null;
     const filas=[...pend.map(r=>[r,false]),...hechos.map(r=>[r,true])].sort((x,y)=>_recCmp(x[0],y[0])).map(([r,hecho])=>{
       const e=_recEtiqueta(r);
@@ -11547,12 +11550,13 @@ function _recDockRenderRaw(){
       return `<div style="display:flex;align-items:flex-start;gap:8px;padding:6px 8px 6px 12px;border-top:1px solid var(--border);border-radius:6px;margin:2px 0;${rojo?`background:${NV.bg};box-shadow:inset 4px 0 0 ${NV.c};`:''}${FX&&!rojo?`background:${FX.bg};box-shadow:inset 5px 0 0 ${FX.c};`:''}${hecho?'opacity:.55':''}${rojo?'':_recGrad(r)}">
         ${_recTick(r,hecho,false)}
         <div style="flex:1;min-width:0">
-          <div style="font-size:11.5px;font-weight:700;color:var(--text);line-height:1.3;${hecho?'text-decoration:line-through;text-decoration-color:rgba(100,116,139,.6)':''}">${_recEsc(r.titulo)}${r.etiqueta?(()=>{ const c=_recEtiCol(r.etiqueta); return `<span style="font-size:9.5px;font-weight:700;${c?`color:color-mix(in srgb,${c} 55%,#0B1220);background:color-mix(in srgb,${c} 24%,#fff);border:1px solid color-mix(in srgb,${c} 55%,#fff)`:'color:#0369A1;background:#E0F2FE'};border-radius:5px;padding:1px 6px;margin-left:4px;white-space:nowrap;vertical-align:1px">#${_recEsc(r.etiqueta)}</span>`; })():''}</div>
+          <div style="font-size:11.5px;font-weight:700;color:var(--text);line-height:1.3;${hecho?'text-decoration:line-through;text-decoration-color:rgba(100,116,139,.6)':''}">${_recEsc(r.titulo)}</div>
           ${r.detalle?`<div style="font-size:10.5px;color:var(--muted);margin-top:1px">${_catBold(_recEsc(r.detalle))}</div>`:''}
           <div style="margin-top:3px;display:flex;gap:5px;flex-wrap:wrap">
-            <span style="display:inline-flex;align-items:center;gap:5px;flex-wrap:nowrap;max-width:100%;min-width:0"><span style="font-size:9.5px;font-weight:700;color:${hecho?'#15803D':e.c};background:${hecho?'#DCFCE7':e.bg};border-radius:5px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0" title="${_recEsc(hecho?'hecho':e.t)}">${hecho?'hecho':e.t}</span>
+            <span style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;max-width:100%;min-width:0"><span style="font-size:9.5px;font-weight:700;color:${hecho?'#15803D':e.c};background:${hecho?'#DCFCE7':e.bg};border-radius:5px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex-shrink:1" title="${_recEsc(hecho?'hecho':e.t)}">${hecho?'hecho':e.t}</span>
+            ${r.etiqueta?(()=>{ const c=_recEtiCol(r.etiqueta); return `<span style="font-size:9.5px;font-weight:700;${c?`color:color-mix(in srgb,${c} 55%,#0B1220);background:color-mix(in srgb,${c} 24%,#fff);border:1px solid color-mix(in srgb,${c} 55%,#fff)`:'color:#0369A1;background:#E0F2FE'};border-radius:5px;padding:1px 6px;white-space:nowrap;flex-shrink:0">#${_recEsc(r.etiqueta)}</span>`; })():''}
             ${r.copiar&&!hecho?_recCopiarBtn(r):''}${hecho?'':_recNivelBtns(r)}
-            ${hecho?'':_recPospBtn(r)}</span>${_recNoAplicaBtn(r,hecho)}
+            ${hecho?'':_recPospBtn(r)}${_recNoAplicaPartes(r,hecho).fila}</span>${_recNoAplicaPartes(r,hecho).aparte}
           </div>
         </div>
       </div>`;
@@ -11571,7 +11575,7 @@ function _recDockRenderRaw(){
   // Si el contenido de Inicio llega hasta donde está la tarjeta, se corre a la izquierda para no taparlo.
   if(ib){
     ib.style.paddingRight='';
-    if(!min){ const libre=window.innerWidth-ib.getBoundingClientRect().right; if(libre<346) ib.style.paddingRight=(346-libre)+'px'; }
+    if(!min){ const libre=window.innerWidth-ib.getBoundingClientRect().right; if(libre<406) ib.style.paddingRight=(406-libre)+'px'; }
   }
 }
 // Tarjeta fija a la izquierda (espejo de Recordatorios): los partidos de HOY — los de las selecciones (Mayor y Juveniles, ya cargados en la web)
