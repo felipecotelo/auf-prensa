@@ -24538,7 +24538,7 @@ function _patchMayorPhotos(){
     const el=document.getElementById('mayor-av-'+mayorKeyEnc);
     if(!el) return;
     const plPhoto=PLAYERS.find(x=>x.name===nom)?.photo||null;
-    const photo=(window._estPhotoCache||{})[mayorKey]||(window._estPhotoCache||{})['ct-p:'+_mSlug]||d.foto||plPhoto||(window._juvPhotoCache||{})[nom]||window._getPhotoByName?.(nom)||'';
+    const photo=(window._estPhotoCache||{})[mayorKey]||((d.dtId||d.estKey)?null:(window._estPhotoCache||{})['ct-p:'+_mSlug])||d.foto||plPhoto||(window._juvPhotoCache||{})[nom]||window._getPhotoByName?.(nom)||'';
     if(!photo) return;
     const customPos=getJugPos()[nom];
     const pos=customPos||d.pos;
@@ -27425,7 +27425,7 @@ const JUGADORES={
   'Álvaro Gutiérrez':        {auf:'alvaro-gutierrez',       pos:'MED',retirado:true,total:{pj:38,g:1},fechaNac:'1968-07-21'},
   'Pascual Somma':           {auf:'pascual-somma',          pos:'DEF',retirado:true,fijo:true,total:{pj:41,g:3},fechaNac:'1891-02-01'},
   'Ildo Maneiro':            {auf:'ildo-maneiro',           pos:'DEF',retirado:true,total:{pj:33,g:3},estKey:'ct-p:ildo-maneiro',fechaNac:'1947-08-04'},
-  'Jorge Da Silva':          {auf:'jorge-da-silva',         pos:'DEL',retirado:true,foto:_AUF_FOTO+'dt_jorge_da_silva_gettyimages.jpg',total:{pj:26,min:1807,g:6},comp:{ca:{pj:3},wc:{pj:3},el:{pj:4},am:{pj:16}},estKey:'ct-p:jorge-da-silva',fechaNac:'1961-12-11'},
+  'Jorge Da Silva':          {auf:'jorge-da-silva',         pos:'DEL',retirado:true,foto:'./fotos/jorge-da-silva.jpg',total:{pj:26,min:1807,g:6},comp:{ca:{pj:3},wc:{pj:3},el:{pj:4},am:{pj:16}},estKey:'ct-p:jorge-da-silva',fechaNac:'1961-12-11'},
   'Cayetano Saporiti':         {auf:'cayetano-saporiti',      pos:'MED',retirado:true,fijo:true,total:{pj:56,g:0},fechaNac:'1887-01-14'},
   'Darío Pereyra':           {auf:'dario-pereyra',          pos:'DEF',retirado:true,total:{pj:33,g:5},fechaNac:'1956-10-19'},
   'Gustavo Méndez':          {auf:'gustavo-mendez',         pos:'DEF',retirado:true,nac:'1971-02-03',total:{pj:45,g:0}},
@@ -44752,7 +44752,7 @@ window._clickCtPhoto = function(nomEncoded){
   document.getElementById('ct-photo-input-'+nomEncoded)?.click();
 };
 window._openCTFicha = function(name){
-  const nomEnc = encodeURIComponent(name);
+  const nomEnc = encodeURIComponent(name).replace(/'/g,'%27');
   const slug = _nameSlug(name);
   const photoKey = 'ct-p:'+slug;
 
@@ -44788,7 +44788,7 @@ window._openCTFicha = function(name){
   }
 
   const _renderFicha = () => {
-    const photo = window._getPersonPhoto?.(name)||null;
+    const photo = window._getPersonPhoto?.(name)||(typeof DT_MAYOR_HIST!=='undefined'&&(DT_MAYOR_HIST.find(d=>d.name===name)||{}).foto)||null;
     const initials = name.split(' ').filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
     const photoEl = photo
       ? `<img src="${photo}" style="width:90px;height:90px;border-radius:50%;object-fit:cover;border:3px solid var(--border)">`
@@ -44805,13 +44805,13 @@ window._openCTFicha = function(name){
         <div onclick="_clickCtPhoto('${nomEnc}')" style="cursor:pointer;position:relative">
           ${photoEl}
           <div style="position:absolute;bottom:2px;right:2px;width:22px;height:22px;background:rgba(0,0,0,.65);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px">📷</div>
-          <input type="file" accept="image/*" id="ct-photo-input-${nomEnc}" style="display:none"
+          <input type="file" accept="image/*" id="ct-photo-input-${nomEnc}" style="display:none" onclick="event.stopPropagation()"
             onchange="(function(input){
               var f=input.files[0];if(!f)return;
               var r=new FileReader();
               r.onload=function(ev){
-                openPE('${photoKey}',ev.target.result);
-                setTimeout(function(){window._openCTFicha(${JSON.stringify(name)})},400);
+                openPE('est:${slug}',ev.target.result);
+                setTimeout(function(){window._openCTFicha(decodeURIComponent('${nomEnc}'))},400);
               };
               r.readAsDataURL(f);
               input.value='';
@@ -51677,7 +51677,7 @@ const DT_MAYOR_HIST = [
   {iso:'uy', name:'Juan Ahuntchaín',          rol:'Director técnico · 1996-1997',                                              born:'15 ene 1952', foto:_AUF_FOTO+'dt_juan_ahuntchain_gettyimages.jpg', pj:9},
   {iso:'uy', name:'Víctor Púa',              rol:'Director técnico · 1997-1999, 2001-2002',                  born:'31 mar 1956', foto:_AUF_FOTO+'dt_victor_pua_gettyimages.jpg',                   pj:39},
   {iso:'ar', name:'Daniel Passarella',        rol:'Director técnico · 1999-2000',                                              born:'25 may 1953', foto:_AUF_FOTO+'dt_daniel_passarella_un.jpg',      pj:14},
-  {iso:'uy', name:'Jorge Da Silva',           rol:'Director técnico interino · 2002',                        born:'11 dic 1961', foto:_AUF_FOTO+'dt_jorge_da_silva_gettyimages.jpg',              pj:1},
+  {iso:'uy', name:'Jorge Da Silva',           rol:'Director técnico interino · 2002',                        born:'11 dic 1961', foto:'./fotos/jorge-da-silva-dt.jpg',              pj:1},
   {iso:'uy', name:'Gustavo Ferrín',           rol:'Director técnico interino · 2003, 2006',                  born:'1 may 1959',  foto:_AUF_FOTO+'dt_gustavo_ferrin_tomikoshi-photography.jpg',     pj:3},
   {iso:'uy', name:'Juan Ramón Carrasco',      rol:'Director técnico · 2003-2004',                                              born:'15 sep 1956', foto:_AUF_FOTO+'dt_juan_ramon_carrasco_mexsport.jpg', pj:13},
   {iso:'it', name:'Jorge Fossati',            rol:'Director técnico · 2004-2005',                                              born:'22 nov 1952', foto:_AUF_FOTO+'dt_jorge_fossati_afp.jpg',        pj:23},
