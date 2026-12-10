@@ -7712,7 +7712,7 @@ function _safeLocalOverwrite(key,newValueStr){
 // filas cambiadas desde la última vez (con 10 min de margen). Cada 12 h, o si algún guardado falló o
 // quedó frenado, vuelve a la carga completa de siempre. Las marcas viven en localStorage con prefijo
 // «_bc_» (no «auf4_»), así no se sincronizan ni entran en el Backup.
-const _PULL_MARCA='_bc_pull_marca', _PULL_FULL='_bc_pull_full', _PUSH_ERR='_bc_push_error';
+const _PULL_MARCA='_bc_pull_marca', _PULL_FULL='_bc_pull_full', _PUSH_ERR='_bc_push_error', _PULL_LIMPIO='_bc_pull_limpio';
 function _marcarPushError(){ try{ localStorage.setItem(_PUSH_ERR,'1'); }catch(_){} }
 async function cloudPull(){
   try{
@@ -7720,7 +7720,7 @@ async function cloudPull(){
     let desde=null;
     try{
       const m=Date.parse(localStorage.getItem(_PULL_MARCA)||''), f=+localStorage.getItem(_PULL_FULL)||0;
-      if(m && f && Date.now()-f < 12*3600*1000 && !localStorage.getItem(_PUSH_ERR)) desde=new Date(m-10*60*1000).toISOString();
+      if(m && f && Date.now()-f < 12*3600*1000 && !localStorage.getItem(_PUSH_ERR) && Date.now()-(+localStorage.getItem(_PULL_LIMPIO)||0) < 48*3600*1000) desde=new Date(m-10*60*1000).toISOString();
     }catch(_){}
     // "_syncbackup_*" son snapshots automáticos server-side (ver server.js) — no son
     // datos de la app, no hace falta bajarlos a cada pestaña ni guardarlos en localStorage.
@@ -7730,13 +7730,29 @@ async function cloudPull(){
     if(error)throw error;
     let marca=Date.parse(localStorage.getItem(_PULL_MARCA)||'')||0;
     const bajadas=new Set();
+    // Dispositivo atrasado (Felipe, 10/12/2026: el celular mostraba recordatorios resueltos hace 40 días y «584 vs 585»).
+    // El guard de _safeLocalOverwrite no deja pisar lo local cuando tiene ítems/claves que el servidor ya no tiene: sirve
+    // entre pestañas abiertas a la vez, pero un dispositivo que hace más de 48 h no logra una carga completa limpia quedaba
+    // clavado con su copia vieja para siempre. En ese caso, en la carga completa manda el servidor; lo local que se
+    // reemplaza queda respaldado en localStorage «_bc_previo_<clave>» (no se sincroniza).
+    let _rechazos=0, _mandaServidor=false;
+    try{ _mandaServidor=!desde && Date.now()-(+localStorage.getItem(_PULL_LIMPIO)||0) > 48*3600*1000; }catch(_){}
     if(data&&data.length){
       data.forEach(row=>{
         bajadas.add(row.key);
         const t=Date.parse(row.updated_at||''); if(t>marca) marca=t;
         if(!_SKIP_SYNC.has(row.key)&&row.value!=null){
           try{
-            if(_safeLocalOverwrite(row.key,row.value)){
+            let _ok=_safeLocalOverwrite(row.key,row.value);
+            if(!_ok){
+              _rechazos++;
+              if(_mandaServidor){
+                try{ localStorage.setItem('_bc_previo_'+row.key,localStorage.getItem(row.key)||''); }catch(_){}
+                localStorage.setItem(row.key,_aplicaRenombres(row.value)); _ok=true;
+                console.warn('cloudPull: dispositivo atrasado, se toma «'+row.key+'» del servidor (lo local quedó en _bc_previo_'+row.key+')');
+              }
+            }
+            if(_ok){
               const parsed=JSON.parse(row.value);
               if(Array.isArray(parsed)) _snapshotArray(row.key,parsed);
               else if(parsed && typeof parsed==='object') _snapshotObject(row.key,parsed);
@@ -7756,7 +7772,7 @@ async function cloudPull(){
     }
     try{
       if(marca) localStorage.setItem(_PULL_MARCA,new Date(marca).toISOString());
-      if(!desde){ localStorage.setItem(_PULL_FULL,String(Date.now())); localStorage.removeItem(_PUSH_ERR); }
+      if(!desde){ localStorage.setItem(_PULL_FULL,String(Date.now())); localStorage.removeItem(_PUSH_ERR); if(!_rechazos||_mandaServidor) localStorage.setItem(_PULL_LIMPIO,String(Date.now())); }
     }catch(_){}
     console.info(`cloudPull ${desde?'incremental':'completo'}: ${data?data.length:0} fila(s)`);
     _setSyncStatus('ok');
@@ -11471,9 +11487,9 @@ function renderInicioRecordatoriosRaw(){
   const isMob=_inicioDark();
   const rows=[...pend.map(r=>[r,false]),...hechos.map(r=>[r,true])].sort((x,y)=>_recCmp(x[0],y[0])).map(([r,hecho])=>{
     const e=_recEtiqueta(r), FX=hecho?null:_recFondo(r);
-    return `<div style="display:flex;align-items:flex-start;gap:9px;padding:5px 8px 5px 12px;border-radius:6px;margin:2px 0;${(!hecho&&_recNivel(r))?`background:color-mix(in srgb,${_REC_NIVELES[_recNivel(r)].c} 12%,transparent);box-shadow:inset 4px 0 0 ${_REC_NIVELES[_recNivel(r)].c};`:''}${FX&&!_recNivel(r)?`background:${isMob?'rgba(148,163,184,.16)':FX.bg};box-shadow:inset 5px 0 0 ${FX.c};`:''}${hecho?'opacity:.55':''}${(!hecho&&_recNivel(r))?'':_recGrad(r)}">
+    return `<div style="display:flex;${isMob?'flex-wrap:wrap;row-gap:4px;':''}align-items:flex-start;gap:9px;padding:5px 8px 5px 12px;border-radius:6px;margin:2px 0;${(!hecho&&_recNivel(r))?`background:color-mix(in srgb,${_REC_NIVELES[_recNivel(r)].c} 12%,transparent);box-shadow:inset 4px 0 0 ${_REC_NIVELES[_recNivel(r)].c};`:''}${FX&&!_recNivel(r)?`background:${isMob?'rgba(148,163,184,.16)':FX.bg};box-shadow:inset 5px 0 0 ${FX.c};`:''}${hecho?'opacity:.55':''}${(!hecho&&_recNivel(r))?'':_recGrad(r)}">
       ${_recTick(r,hecho,isMob)}
-      <div style="flex:1;min-width:0">
+      <div style="flex:${isMob?'1 1 150px':'1'};min-width:0">
         <div style="font-size:12.5px;font-weight:${_recNivel(r)&&!hecho?700:600};color:${isMob?'#EFF3F8':'var(--text)'};${hecho?'text-decoration:line-through;text-decoration-color:rgba(100,116,139,.6)':''}">${_recEsc(r.titulo)}${r.etiqueta?` <span style="font-size:10px;font-weight:700;${_recEtiCol(r.etiqueta)?`color:${isMob?'#fff':`color-mix(in srgb,${_recEtiCol(r.etiqueta)} 55%,#0B1220)`};background:color-mix(in srgb,${_recEtiCol(r.etiqueta)} ${isMob?'35':'24'}%,${isMob?'transparent':'#fff'})`:`color:#0369A1;background:${isMob?'rgba(14,165,233,.15)':'#E0F2FE'}`};border-radius:5px;padding:1px 6px;margin-left:4px;white-space:nowrap">#${_recEsc(r.etiqueta)}</span>`:''}</div>
         ${r.detalle?`<div style="font-size:11px;color:${isMob?'rgba(239,243,248,.5)':'var(--muted)'};margin-top:1px">${_catBold(_recEsc(r.detalle))}</div>`:''}
       </div>
