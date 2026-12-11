@@ -10803,6 +10803,8 @@ function _recPartidosDerivados(){
             ['tv2',-1380,'Cargar en la app la alineación de '+lbl,'Partido '+fD+' · apenas la tengamos',nStart>=nMax,true],
             ['tv3',-1260,'Mandar a diseñar la alineación de '+lbl,'Partido '+fD+' · una vez que la tengamos',false,true],
             ['tv4',-90,'Publicar la alineación de '+lbl,'Partido '+fD+' · 1:30h antes del inicio',false,true],
+            // Después de publicar la formación: el link del tuit a prensa y a los grupos de noticias (Felipe, 11/12/2026: «faltó mandar a prensa y grupos de noticias»)
+            ['tw4',-80,'Enviar a prensa y a los grupos de noticias el tuit con la formación de '+lbl,'Partido '+fD+' · grupo de prensa y '+_recGruposNoticias(lbl),false,true],
             ['tv5',120,'Cargar en la app resultado, goles e ingresos de '+lbl,'Partido '+fD+' · al terminar',resultadoCargado,false],
             ['tv6',150,'Publicar informe post-partido de '+lbl,'Partido '+fD+' · después de cargar el resultado',false,false],
             ['tw6',180,'Enviar por Whatsapp el link del tuit del informe '+lbl,_recResTxt(m),false,false],
@@ -10817,13 +10819,14 @@ function _recPartidosDerivados(){
           }
           pasos.forEach(([k,off,tit,det,auto,pre],i)=>{
             if(k==='tw6'&&D<'2026-10-29') return;
+            if(k==='tw4'&&D<'2026-12-11') return; // rige hacia adelante
             if(pre ? !(D>=TODAY && D<=_recSumarDias(TODAY,10)) : !(D<=TODAY && D>=_recSumarDias(TODAY,-10))) return;
             // La alineación no sale 24 h antes: por lo general aparece la noche anterior (tv1 18:00, tv2 18:30, tv3 19:00 del día previo: horario laboral, nada después de las 19)
             const _prev={tv1:'18:00',tv2:'18:30',tv3:'19:00'};
             const id=k+'|'+uid, mn=manual[id]||{}, dt=_prev[k]?{vence:_recSumarDias(D,-1),hora:_prev[k]}:en(off);
             // Cadena (Felipe, 3/12/2026): primero solo «Conseguir la alineación»; al tildarlo (o con los titulares ya cargados) aparecen juntos «Cargar en la app» y «Mandar a diseñar». Mismo mecanismo que la cadena de Juveniles (_recSecuenciales).
             // «Publicar la alineación» (tv4) va detrás de «Mandar a diseñar» desde el 4/12/2026 (Felipe: antes del partido, lo único a la vista es «Conseguir la alineación»).
-            const _cad={tv1:1,tv2:2,tv3:2,...(D>='2026-12-04'?{tv4:3}:{})}[k];
+            const _cad={tv1:1,tv2:2,tv3:2,...(D>='2026-12-04'?{tv4:3,tw4:4}:{})}[k];
             // Post-partido (Felipe, 4/12/2026: «ni terminó el partido, de hecho ni empezó»): no aparecen desde la mañana sino a su hora (`alVencer`, como los de Juveniles),
             // y en cadena: «Publicar informe» recién con el resultado cargado y «Enviar el link del tuit» recién con el informe publicado.
             const _post={tv5:1,tv6:2,tw6:3}[k], _gol={gol1:1,gol2:2,gol3:3}[k];
@@ -10855,8 +10858,12 @@ function _recPartidosDerivados(){
           if(D===TODAY||D===_recSumarDias(TODAY,1)) if(m.porTV||(_TT.tvFechas||[]).includes(D)){
             const ida='alipub|'+uid, ma=manual[ida]||{}, _th=(String(m.hora||'').match(/(\d{1,2}):(\d{2})/));
             let _ph='12:00'; if(_th){ const mi=Math.max(parseInt(_th[1],10)*60+parseInt(_th[2],10)-90,0); _ph=String(Math.floor(mi/60)).padStart(2,'0')+':'+String(mi%60).padStart(2,'0'); }
-            out.push({id:ida,titulo:'Publicar alineación de '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+hora+' · va por TV · 1:30h antes',vence:D,hora:_ph,etiqueta:metaCat(cat),importante:true,
+            out.push({id:ida,titulo:'Publicar alineación de '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+hora+' · va por TV · 1:30h antes',vence:D,hora:_ph,etiqueta:metaCat(cat),importante:true,secuencial:true,grupo:'alitv|'+uid,orden:1,
               hecho:!!ma.hecho,hechoEn:ma.hecho?ma.hechoEn:null});
+            // Después de publicarla: el link del tuit a prensa y a los grupos de noticias (Felipe, 11/12/2026). Aparece al tildar «Publicar alineación».
+            const idt='alitw|'+uid, mt=manual[idt]||{}, w4=_recMasMin(D,_ph,10);
+            out.push({id:idt,titulo:'Enviar a prensa y a los grupos de noticias el tuit con la formación de '+lbl,detalle:'Grupo de prensa y '+_recGruposNoticias(lbl),vence:w4.vence,hora:w4.hora,etiqueta:metaCat(cat),importante:true,secuencial:true,grupo:'alitv|'+uid,orden:2,
+              hecho:!!mt.hecho,hechoEn:mt.hecho?mt.hechoEn:null});
           }
         }
         if(cat!=='fifamayor' && D<=TODAY && D>=_recSumarDias(TODAY,-10)){
@@ -11310,6 +11317,9 @@ function _recResTxt(m){
   const pen=(m.penales&&m.penGLocal!=null&&m.penGRival!=null)?` (pen. ${m.penGLocal}-${m.penGRival})`:'';
   return `Resultado: ${m.gLocal}-${m.gRival}${pen}`;
 }
+// Grupos de WhatsApp «Noticias sub-XX» para la formación de un juvenil (Felipe, 10/12/2026): la propia categoría, la de arriba y la sub-20. Nunca «Noticias de Selección» por una formación juvenil.
+function _recGruposNoticias(lbl){ const n=+((String(lbl).match(/sub-(\d+)/i)||[])[1]||0); if(!n) return 'grupos de Noticias';
+  const g=[n,...[15,16,17,20].filter(x=>x>n).slice(0,1),20].filter((x,i,a)=>a.indexOf(x)===i); return 'grupos Noticias '+g.map(x=>'sub-'+x).join(', ').replace(/, ([^,]*)$/,' y $1'); }
 var _REC_TW_DEST='grupo de prensa, canal de difusión y grupos de noticias de los CT (de la Mayor a la sub-15)';
 function _recMasMin(vence,hora,min){ const d=new Date(vence+'T'+(hora||'12:00')+':00'); d.setMinutes(d.getMinutes()+min); return {vence:d.toLocaleDateString('en-CA'),hora:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}; }
 // Diferencias entre lo cargado y la web oficial de FIFA (titulares, marcador): «Revisar diferencias del partido vs. X». Se cierra solo cuando coinciden.
@@ -11430,7 +11440,7 @@ function _recMd1Derivados(){
                        ['ali-dis','Mandar a diseñar y cargar en la app la alineación vs. '+m.rival,dPrev,'11:00',3,linkDis&&nStart>=nMax]];
           if(hm){ const T=new Date(D+'T'+String(parseInt(hm[1],10)).padStart(2,'0')+':'+hm[2]+':00'), tp=new Date(T.getTime()-90*60000), tt=new Date(tp.getTime()+10*60000);
             const fmt=d=>({vence:d.toLocaleDateString('en-CA'),hora:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')});
-            pasos.push(['ali-pub','Publicar alineación vs. '+m.rival,fmt(tp).vence,fmt(tp).hora,4,false],['ali-tw','Enviar a prensa el tuit con la formación vs. '+m.rival,fmt(tt).vence,fmt(tt).hora,5,false]); }
+            pasos.push(['ali-pub','Publicar alineación vs. '+m.rival,fmt(tp).vence,fmt(tp).hora,4,false],['ali-tw','Enviar a prensa y a los grupos de noticias el tuit con la formación vs. '+m.rival,fmt(tt).vence,fmt(tt).hora,5,false]); }
           pasos.forEach(([pre,titulo,vence,hora,orden,auto])=>{
             const id=`${pre}|${m.id}`, mn=manual[id]||{}, hecho=!!mn.hecho||!!auto;
             out.push({id,titulo,detalle:dA,vence,hora,etiqueta:cat,secuencial:true,grupo:gA,orden,derivado:true,hecho,hechoEn:hecho?(mn.hechoEn||new Date().toISOString()):null});
@@ -12486,7 +12496,7 @@ window._recNoAplica=function(id){
 window._recHecho=function(id){
   const _mc=String(id).match(/^cov(pub|link)\|([a-z0-9]+)\|(\d{4}-\d{2}-\d{2})$/);
   if(_mc){ window._covSetDesdeRec(_mc[1],_mc[2],_mc[3]); const n=document.getElementById('rec-noti'); if(n) n.remove(); if(typeof renderInicio==='function') renderInicio(); return; }
-  if(/^(alin|alipub|ficha|infdis|pub|sem|bebes|tv[1-6]|tw6?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|hito)\|/.test(String(id))){
+  if(/^(alin|alipub|alitw|ficha|infdis|pub|sem|bebes|tv[1-6]|tw[46]?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|hito)\|/.test(String(id))){
     const man=stor.get('auf4_rec_manual',{}), cur=man[id]||{};
     const keep=Array.isArray(cur.cats)?{cats:cur.cats}:{}; // «qué categorías entrenan» se conserva al tildar/destildar
     man[id]= cur.hecho ? keep : {...keep,hecho:true,hechoEn:new Date().toISOString()};
