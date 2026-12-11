@@ -76,6 +76,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - De los cronogramas juveniles se toman solo los horarios de entrenamiento (y los viajes, de día completo). Las concentraciones van como «Sub-XX | Concentración», de día completo, con una descripción mínima («Concentran de miércoles a jueves»), sin horarios internos (Felipe, 07/12/2026). Durante un viaje no se cargan entrenamientos: solo la salida y la vuelta (Felipe, 07/12/2026). Si los horarios cambian según el día, la `fecha` de la convocatoria va sin hora para que la app no pise los eventos.
 - Toda semifinal/final del fútbol uruguayo y todo torneo oficial que nos toque va al Calendar apenas se sabe.
 - Calendar de Google y calendario de la app son cosas distintas: no mezclar.
+- «Juega la XX» (Felipe, 11/12/2026): cada día que una categoría juega, además del partido va un evento de día completo «Juega la 20» (la 16, la 15…) en el color de la categoría (sub-20 = 6, sub-16 = 3, sub-15 = 9), libre y sin descripción.
 - Torneos en el Calendar (Felipe, 11/12/2026): van los partidos, como siempre (con hora, rival y estadio). Nada de info de reglamento (cupos, repechajes, formatos) ni plazos administrativos: eso va en Info general del torneo y en Recordatorios de la app.
 
 ## Cumpleaños y fechas históricas
