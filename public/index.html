@@ -976,6 +976,8 @@ main{max-width:1000px;margin:0 auto;padding:1.25rem 1rem 5rem}
 /* Inicio: el partido manda; el resto de los eventos, tarjetas compactas de la misma familia */
 .ih-match:not(.ih-bd){border-color:color-mix(in srgb,var(--cat,#38BDF8) 45%,transparent);background:radial-gradient(300px 110px at 100% 0,color-mix(in srgb,var(--cat,#38BDF8) 24%,transparent),transparent 70%),color-mix(in srgb,var(--cat,#38BDF8) 6%,transparent);box-shadow:inset 3px 0 0 var(--cat,#38BDF8),0 6px 22px color-mix(in srgb,var(--cat,#38BDF8) 12%,transparent)}
 .ih-match:not(.ih-bd) .ih-mt b{font-size:15px}
+.ih-match.ih-sel{border-width:1.5px;border-color:color-mix(in srgb,var(--cat,#38BDF8) 75%,transparent);box-shadow:inset 4px 0 0 var(--cat,#38BDF8),0 0 0 1px color-mix(in srgb,var(--cat,#38BDF8) 18%,transparent),0 8px 26px color-mix(in srgb,var(--cat,#38BDF8) 22%,transparent)}
+.ih-match.ih-sel .ih-mt b{font-size:16px;font-weight:800}
 .ih-row,.ih-bd{display:flex;align-items:center;gap:10px;padding:8px 12px;margin:5px 0;border-radius:14px;border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.025)}
 .ih-bd:hover{border-color:rgba(255,255,255,.16)}
 .ih-row i.ti{width:26px!important;height:26px;border-radius:50%;background:rgba(255,255,255,.06);display:flex;align-items:center;justify-content:center;font-size:13px!important;color:rgba(239,243,248,.6)!important}
@@ -9201,6 +9203,17 @@ function renderInicioHoySeleccion(dayOffset){
       const uy=hs.find(x=>x.z==='UY')||hs[0];
       return {main:uy.h+'h', extra:hs.filter(x=>x!==uy).map(x=>x.h+'h '+x.z).join(' · ')};
     };
+    // Siempre en orden de horario, mezclando Selección y reservados (Felipe, 11/12/2026); como en el dock «Partidos de hoy», el que está en juego va primero
+    try{
+      const _minDe=t=>{ const q=String(t||'').match(/(\d{1,2}):(\d{2})/); return q?parseInt(q[1],10)*60+parseInt(q[2],10):9999; };
+      const _selHoy=(dayOffset===0&&typeof _partidosSeleccionHoy==='function')?_partidosSeleccionHoy():[];
+      partidosHoy.forEach((p,i)=>{
+        p._i=i;
+        if(p.res){ p._min=_minDe(typeof _fmtFutbolHora==='function'?_fmtFutbolHora(p.m.utc):''); p._vivo=p.m.estado==='vivo'; }
+        else { p._min=_minDe(_horasP(p.hora).main); const sx=_selHoy.find(x=>x.rival===p.rival&&x.ck===p.ck); p._vivo=!!sx&&sx.estado==='vivo'; }
+      });
+      partidosHoy.sort((a,b)=>(b._vivo-a._vivo)||(a._min-b._min)||(a._i-b._i));
+    }catch(_){}
     const _prHtml=partidosHoy.map(p=>{
       if(p.res){ const m=p.m; return `<div class="ih-match" style="--cat:#22D3EE;cursor:pointer;flex-wrap:wrap" onclick="_resDetalle('${m.id}')" title="Ver el detalle del partido">
         <span class="ih-esc" style="display:inline-flex;align-items:center;gap:5px;width:auto;height:auto;border:none;background:none;border-radius:0">${_resFotmobLogo(m.homeId,30)}<small style="font-size:9px;font-weight:700;letter-spacing:.08em;color:rgba(239,243,248,.5);text-transform:lowercase">vs</small>${_resFotmobLogo(m.awayId,30)}</span>
@@ -9209,8 +9222,9 @@ function renderInicioHoySeleccion(dayOffset){
         <div style="flex-basis:100%">${_resChipsHtml(m)}</div></div>`; }
       if(!p.rival) return `<div onclick="${p.onclick||''}" style="display:flex;align-items:center;gap:8px;padding:5px 0;${p.onclick?'cursor:pointer':''}"><i class="ti ti-ball-football" style="font-size:16px;flex-shrink:0;width:18px;text-align:center;color:${isMob?'rgba(239,243,248,.5)':'#64748B'}"></i><span style="font-size:${isMob?'12.5px':'12px'};font-weight:700;color:${rowColor}">${p.txt}</span></div>`;
       const hh=_horasP(p.hora);
-      return `<div class="ih-match" onclick="${p.onclick||''}" style="--cat:${_catCol(p.ck)};${p.onclick?'cursor:pointer':''}">
-        <span class="ih-esc">${typeof _escudoSeleccion==='function'?_escudoSeleccion(p.rival,26):''}</span>
+      // Lo nuestro se distingue de los reservados por el escudo de AUF frente al rival y la tarjeta más marcada (Felipe, 11/12/2026)
+      return `<div class="ih-match ih-sel" onclick="${p.onclick||''}" style="--cat:${_catCol(p.ck)};${p.onclick?'cursor:pointer':''}">
+        <span class="ih-esc" style="display:inline-flex;align-items:center;gap:5px;width:auto;height:auto;border:none;background:none;border-radius:0"><img src="./selecciones/uruguay.png?v=20261124" alt="Uruguay" style="width:30px;height:30px;object-fit:contain"><small style="font-size:9px;font-weight:700;letter-spacing:.08em;color:rgba(239,243,248,.5);text-transform:lowercase">vs</small>${typeof _escudoSeleccion==='function'?_escudoSeleccion(p.rival,30):''}</span>
         <span class="ih-mt">${p.eb?`<i class="ih-eb">${_ebNom(p.eb.nom)}${_ebDet(p.eb.det)?`<em>|</em><u>${_ebDet(p.eb.det)}</u>`:''}</i>`:''}<b>${p.cat} vs. ${p.rival}</b>${(p.sede||hh.extra)?`<span>${p.sede?`<i class="ti ti-map-pin"></i>${p.sede}`:''}${p.sede&&hh.extra?' · ':''}${hh.extra||''}</span>`:''}</span>
         ${(()=>{ const _sx=(typeof _partidosSeleccionHoy==='function')?_partidosSeleccionHoy().find(x=>x.rival===p.rival&&x.ck===p.ck&&(x.estado==='fin'||x.estado==='vivo')):null;
           return _sx?`<span class="ih-hr"><b style="color:${_sx.estado==='vivo'?'#FCA5A5':'#F4F7FB'}">${_sx.gl}–${_sx.gr}</b><span>${_sx.estado==='vivo'?'En vivo'+(_sx.minTxt?' · '+_sx.minTxt:''):'Final'}</span></span>`:(hh.main?`<span class="ih-hr"><b>${hh.main}</b><span>Hora de Uruguay</span></span>`:''); })()}
