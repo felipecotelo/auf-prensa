@@ -2141,6 +2141,21 @@ table.gt tr.uy td:last-child{border-radius:0 12px 12px 0}
 .cv-row.cv-auto::after{content:attr(data-motivo)!important;margin-left:auto}
 .cv-row.cv-locked::after{content:'SEMANA SIN COBERTURA';font-size:9.5px;font-weight:800;letter-spacing:.14em;color:rgba(239,243,248,.55);order:5}
 .cv-chip.link{border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.1);color:#7DD3FC}
+/* Fila ordenada (11/12/2026): categoría | aviso arriba + un grupo por tipo (Cubierto · Publicado · Link) con su «+» | tilde. Los grupos no se parten. */
+.cv-row.cv-g{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"cat hint lock" "cat grps lock";column-gap:12px;row-gap:0;align-items:center}
+.cv-g>.cv-cat{grid-area:cat}
+.cv-g>.cv-hint{grid-area:hint;margin-bottom:6px}
+.cv-g>.cv-grps{grid-area:grps;display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;min-width:0}
+.cv-g>button:last-child,.cv-g>span:last-child{grid-area:lock;margin-left:0!important}
+.cv-grp{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
+.cv-row.cv-g.cv-locked::after{grid-column:2;margin-top:6px}
+.cv-g.cv-multi>.cv-grps{flex-direction:column;align-items:flex-start;gap:6px}
+@media(max-width:600px){
+  .cv-row.cv-g{grid-template-columns:auto 1fr auto;grid-template-areas:"cat hint lock" "grps grps grps";row-gap:8px}
+  .cv-g>.cv-hint{margin-bottom:0}
+  .cv-g>.cv-grps{flex-direction:column;align-items:flex-start;gap:6px}
+  .cv-row.cv-g.cv-locked::after{grid-column:1/-1;margin-top:0}
+}
 .ih-row.ih-act{border:1px solid color-mix(in srgb,var(--cat,#38BDF8) 35%,rgba(255,255,255,.06));border-left:3px solid var(--cat,#38BDF8);background:linear-gradient(90deg,color-mix(in srgb,var(--cat,#38BDF8) 16%,transparent),transparent 45%),rgba(255,255,255,.02)}
 .ih-act .ih-at small{font-size:11px;font-weight:500;color:rgba(239,243,248,.55)}
 .ih-act .ih-at b{color:var(--cat,#F4F7FB)}
@@ -10148,6 +10163,14 @@ window._covNavWeek=function(dir){
   window._covViewWeek=next>thisWeek?thisWeek:next;
   renderInicio();
 };
+// ¿La fecha de cobertura/publicación ya pasó? (Felipe, 11/12/2026: «Cubierto 11/12» salía a las 9h por un entrenamiento de la tarde).
+// Días anteriores: sí. Hoy: solo después de que termina el último entrenamiento de la categoría en el Calendar; sin hora, recién mañana.
+function _covYa(val,catKey){
+  val=String(val||''); if(!/^\d{4}-\d{2}-\d{2}$/.test(val)) return false;
+  if(val<TODAY) return true; if(val>TODAY) return false;
+  const es=_covEntrenosDe(catKey,val), e=es[es.length-1], m=e&&String(e.fin||'').match(/(\d{1,2}):(\d{2})/);
+  if(!m) return false; const n=new Date(); return n.getHours()*60+n.getMinutes()>=(+m[1])*60+(+m[2]);
+}
 function renderInicioCobertura(){
   const isMob=_inicioDark();
   if(typeof window._covViewWeek==='undefined') window._covViewWeek=_covWeekKey(TODAY);
@@ -10158,24 +10181,26 @@ function renderInicioCobertura(){
 
   // Estados: "a cubrir/publicar" (fecha futura, ya acordada), "cubierto/publicado" (la fecha ya llegó), "no se cubre/no se publica" (decisión, p. ej. viaje al exterior sin fotógrafo)
   const _ddmm=val=>{ const [,m,d]=String(val).split('-'); return `${parseInt(d,10)}/${parseInt(m,10)}`; };
-  const _fut=val=>String(val)>TODAY;
+  const _fut=val=>!_covYa(val,catActual);
   const cvChip=(cls,ic,txt,onclick,title)=>`<button class="cv-chip ${cls}" onclick="${onclick}"${title?` title="${title}"`:''}><i class="ti ${ic}"></i>${txt}</button>`;
+  let catActual='';
   const fechaBadge=(label,val,wk,cat,field)=>{
-    const oc=`window._covEditFecha('${wk}','${cat}','${field}')`, pub=field==='publicado';
+    catActual=cat; const oc=`window._covEditFecha('${wk}','${cat}','${field}')`, pub=field==='publicado';
     if(val==='no') return cvChip('no','ti-ban',pub?'No se publica':'No se cubre',oc,'Tocá para cambiarlo');
     if(val){ const f=_fut(val); return cvChip(f?'plan':'ok',f?'ti-calendar-event':'ti-check',`${f?(pub?'A publicar':'A cubrir'):(pub?'Publicado':'Cubierto')} ${_ddmm(val)}`,oc); }
     return cvChip('add','ti-plus',pub?'Publicado':'A cubrir',oc);
   };
   const extraBadge=(label,val,wk,cat,field,idx)=>{
-    const pub=field==='publicado', f=_fut(val);
+    catActual=cat; const pub=field==='publicado', f=_fut(val);
     return cvChip(f?'plan':'ok',f?'ti-calendar-event':'ti-check',`${f?(pub?'A publicar':'A cubrir'):(pub?'Publicado':'Cubierto')} ${_ddmm(val)}`,`window._covEditFecha('${wk}','${cat}','${field}',${idx})`);
   };
   const addExtraBtn=(wk,cat,field)=>`<button onclick="window._covEditFecha('${wk}','${cat}','${field}','new')" title="Agregar otra cobertura esta semana" class="cv-plus" style="display:flex;align-items:center;justify-content:center;border:1px dashed ${isMob?'rgba(255,255,255,.25)':'var(--border)'};background:transparent;color:${subColor};border-radius:20px;width:22px;height:22px;font-size:13px;font-weight:800;cursor:pointer;flex-shrink:0">+</button>`;
   const linkBadge=(val,onclick)=>`<button class="cv-chip ${val?'link':'add'}" onclick="${onclick}"><i class="ti ${val?'ti-send':'ti-send-off'}"></i>${val?'Link enviado':'Link sin enviar'}</button>`;
-  const addLinkBtn=(wk,cat)=>`<button onclick="window._covToggleLinkExtra('${wk}','${cat}','new')" title="Agregar otro link enviado" style="display:flex;align-items:center;justify-content:center;border:1px dashed ${isMob?'rgba(255,255,255,.25)':'var(--border)'};background:transparent;color:${subColor};border-radius:20px;width:22px;height:22px;font-size:13px;font-weight:800;cursor:pointer;flex-shrink:0">+</button>`;
+  const addLinkBtn=(wk,cat)=>`<button onclick="window._covToggleLinkExtra('${wk}','${cat}','new')" title="Agregar otro link enviado" class="cv-plus" style="display:flex;align-items:center;justify-content:center;border:1px dashed ${isMob?'rgba(255,255,255,.25)':'var(--border)'};background:transparent;color:${subColor};border-radius:20px;width:22px;height:22px;font-size:13px;font-weight:800;cursor:pointer;flex-shrink:0">+</button>`;
   const lockBtn=(wk,cat,rec)=>{
     const locked=rec.cubierto==='no'&&rec.publicado==='no';
-    const allDone=!locked && rec.cubierto && rec.cubierto!=='no' && rec.publicado && rec.publicado!=='no' && rec.link===true && rec.linkExtra.every(v=>v===true);
+    // Completa solo si todo lo cargado ya pasó: una cobertura planificada («A cubrir»/«A publicar») no cuenta (11/12/2026)
+    const allDone=!locked && _covYa(rec.cubierto,cat) && _covYa(rec.publicado,cat) && rec.cubiertoExtra.every(v=>_covYa(v,cat)) && rec.publicadoExtra.every(v=>!v||_covYa(v,cat)) && rec.link===true && rec.linkExtra.every(v=>v===true);
     if(allDone){
       return `<span title="Semana completa" style="margin-left:auto;display:flex;align-items:center;justify-content:center;border:1px solid #16A34A40;background:${isMob?'rgba(22,163,74,.15)':'#DCFCE7'};border-radius:8px;padding:5px 7px;font-size:14px;color:#4ADE80;flex-shrink:0;line-height:1"><i class="ti ti-circle-check"></i></span>`;
     }
@@ -10199,18 +10224,14 @@ function renderInicioCobertura(){
     </div>`;
     }
     return `
-    <div class="cv-row${_locked?' cv-locked':''}" style="--cat:${_catCol(c.key)}">
+    <div class="cv-row cv-g${_locked?' cv-locked':''}${(rec.cubiertoExtra.length||rec.publicadoExtra.length||rec.linkExtra.length)?' cv-multi':''}" style="--cat:${_catCol(c.key)}">
       <span class="cv-cat">${c.label}</span>
       ${_sug&&_sug.estado==='cubrible'?`<span class="cv-hint"><i class="ti ti-calendar-check"></i>${_sug.txt}</span>`:''}
-      ${fechaBadge('Cubierto',rec.cubierto,wk,c.key,'cubierto')}
-      ${cubiertoExtras}
-      ${cubiertoOk?addExtraBtn(wk,c.key,'cubierto'):''}
-      ${fechaBadge('Publicado',rec.publicado,wk,c.key,'publicado')}
-      ${publicadoExtras}
-      ${publicadoOk?addExtraBtn(wk,c.key,'publicado'):''}
-      ${linkBadge(rec.link,`window._covToggleLink('${wk}','${c.key}')`)}
-      ${linkExtras}
-      ${rec.link?addLinkBtn(wk,c.key):''}
+      <div class="cv-grps">
+        <span class="cv-grp">${fechaBadge('Cubierto',rec.cubierto,wk,c.key,'cubierto')}${cubiertoExtras}${cubiertoOk?addExtraBtn(wk,c.key,'cubierto'):''}</span>
+        <span class="cv-grp">${fechaBadge('Publicado',rec.publicado,wk,c.key,'publicado')}${publicadoExtras}${publicadoOk?addExtraBtn(wk,c.key,'publicado'):''}</span>
+        <span class="cv-grp">${linkBadge(rec.link,`window._covToggleLink('${wk}','${c.key}')`)}${linkExtras}${rec.link?addLinkBtn(wk,c.key):''}</span>
+      </div>
       ${lockBtn(wk,c.key,rec)}
     </div>`;
   }).join('');
@@ -10831,7 +10852,7 @@ function _recExtraDerivados(){
           const _fin=_e&&_toMin(_e.fin)!=null?_toMin(_e.fin):(hm?(+hm[1])*60+(+hm[2])+120:null);
           const _hhmm=m=>{ m=Math.min(m,23*60+59); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); };
           const hPub=_fin!=null?_hhmm(_fin+60):'23:00', hLink=_fin!=null?_hhmm(_fin+120):'23:00', _ini=hm?(+hm[1])+':'+hm[2]:'';
-          const pubOk=i<0?!!rc.publicado:!!(rc.publicadoExtra||[])[i], linkOk=i<0?!!rc.link:!!(rc.linkExtra||[])[i];
+          const _pv=i<0?rc.publicado:(rc.publicadoExtra||[])[i], pubOk=!!_pv&&!(String(_pv)>TODAY), linkOk=i<0?!!rc.link:!!(rc.linkExtra||[])[i];
           out.push({id:`covpub|${cat.key}|${D}`,titulo:`Publicar las fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)}${_ini?` · entrenamiento a las ${_ini}h`:''}`,vence:D,hora:hPub,sinHora:_fin==null,etiqueta:cat.label,orden:1,hecho:pubOk,hechoEn:pubOk?new Date().toISOString():null});
           if(pubOk||linkOk) out.push({id:`covlink|${cat.key}|${D}`,titulo:`Enviar a plantel y staff el link de fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)} · después de publicar`,vence:D,hora:hLink,sinHora:_fin==null,etiqueta:cat.label,orden:2,hecho:linkOk,hechoEn:linkOk?new Date().toISOString():null});
         });
