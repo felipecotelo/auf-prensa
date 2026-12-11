@@ -1159,6 +1159,7 @@ main{max-width:1000px;margin:0 auto;padding:1.25rem 1rem 5rem}
 .jf-les{flex-shrink:0;min-height:26px;box-sizing:border-box;line-height:1.2;display:inline-flex;align-items:center;gap:6px;max-width:100%;font-size:11px;font-weight:700;color:#FCA5A5;border:1px solid rgba(248,113,113,.5);background:rgba(248,113,113,.1);border-radius:999px;padding:3px 11px;align-self:flex-start;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.jf-les em{font-style:normal;font-weight:500;opacity:.8}.jf-les i{font-size:13px}
 .jf-tags{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .jf-h{font-size:10.5px;font-weight:600;border-radius:999px;padding:2px 9px}
+.jf-h.jf-tit{color:#FCD34D;background:rgba(252,211,77,.10);border:1px solid rgba(252,211,77,.7);display:inline-flex;align-items:center;gap:3px}.jf-h.jf-tit .ti{font-size:11px}
 .jf-hj{cursor:pointer;color:#8AD8FF!important;background:rgba(0,157,216,.14)!important;border:1px solid rgba(138,216,255,.4)}
 .jf-add,.jf-sp{font-size:10.5px;font-weight:600;border-radius:999px;padding:2px 9px;border:1px dashed rgba(255,255,255,.22);color:rgba(239,243,248,.5);cursor:pointer}
 .jf-sp{border-style:solid;border-color:rgba(74,222,128,.5);color:#4ADE80}
@@ -6420,6 +6421,47 @@ const LEYENDAS_LOGROS = {
   'Sebastián Eguren':{cam:[2011]},
   'Walter Gargano':{cam:[2011]},
 };
+// Sudamericanos Sub-20 ganados (planteles de auf.org.uy, /historico-torneos/2/), solo de quienes tienen ficha de la Mayor (11/12/2026).
+// Cruzados por nombre y edad: Jorge Da Silva 1975 (≠ el de 1961) y Eduardo García 1964 (≠ el de 1929) quedan afuera. 1977 sale de la nota de AUF (no tiene lista).
+// 2017 y Mundial Sub-20 2023: salen de las nóminas de la app (SUD20_2017, MUNDIAL_SUB20_2023).
+const JUV_TITULOS_HIST = {
+  'Walter Davoine':[1954],'Héctor Demarco':[1954],'Guillermo Escalada':[1954],'Víctor Guaglianone':[1954],'Walter Marichal':[1954],'Héctor Ramos':[1954],'Roberto Sosa':[1954],
+  'Julio Dalmao':[1958],'Ruben González':[1958],'Héctor Salvá':[1958],'Héctor Silva':[1958],
+  'Ladislao Mazurkiewicz':[1964],'Ruben Techera':[1964],
+  'Juan Ramón Carrasco':[1975],'Alfredo De Los Santos':[1975],'Washington González':[1975],'Juan Vicente Morales':[1975],'José María Muniz':[1975],'Ricardo Ortiz':[1975],'Hebert Revetria':[1975],'Eliseo Rivero':[1975,1977],'Rodolfo Rodríguez':[1975],'Ruben Umpiérrez':[1975],
+  'Fernando Álvez':[1977,1979],'Alberto Bica':[1977],'Hugo De León':[1977],'Víctor Hugo Diogo':[1977],'Daniel Enríquez':[1977],'Ariel Krasouski':[1977],'José Moreira':[1977],'Rubén Paz':[1977,1979],'Venancio Ramos':[1977],'José Luis Russo':[1977],'Mario Saralegui':[1977],
+  'Domingo Cáceres':[1979],'Arsenio Luzardo':[1979],'Daniel Martínez':[1979],'Ernesto Vargas':[1979],'Jorge Barrios':[1979],'Miguel Bossio':[1979],'Daniel Reveléz':[1979],
+  'Adolfo Barán':[1981],'José Batista':[1981],'Jorge Da Silva':[1981],'Nelson Gutiérrez':[1981],'Santiago Ostolaza':[1981],'Pedro Pedrucci':[1981],'Carlos Vázquez':[1981],'Jorge Villazán':[1981],'Javier Zeoli':[1981],
+};
+// Títulos ganados (Mayor + juveniles). Regla (Felipe, 11/12/2026): en las fichas, a la vista solo van los títulos ganados,
+// todos con el mismo estilo dorado (`jf-tit`); los torneos en los que solo participó van en el «+» (_torneosJugados).
+function _titulosGanados(nom){
+  const out=[]; if(!nom) return out;
+  const L=(typeof LEYENDAS_LOGROS!=='undefined'&&LEYENDAS_LOGROS[nom])||{};
+  (L.wc||[]).forEach(y=>out.push({label:'Mundial '+y,title:'Campeón del Mundo '+y}));
+  (L.jo||[]).forEach(y=>out.push({label:'JJOO '+y,title:'Campeón Olímpico '+y+' · Juegos Olímpicos'}));
+  const ca=L.cam||[]; if(ca.length) out.push({label:ca.length===1?'Copa América '+ca[0]:'Copa Am. ×'+ca.length,title:'Copa América: '+ca.join(', ')});
+  (L.oro||[]).forEach(y=>out.push({label:'Copa de Oro '+y,title:'Copa de Oro de Campeones del Mundo '+y}));
+  const sud=[...(JUV_TITULOS_HIST[nom]||[])]; try{ if(window._isChampSud20_2017(nom)) sud.push(2017); }catch(_){}
+  if(sud.length) out.push({label:sud.length===1?'Sud. Sub-20 '+sud[0]:'Sud. Sub-20 ×'+sud.length,title:'Campeón Sudamericano Sub-20: '+sud.join(', ')});
+  try{ if(window._isChampSub20(nom)) out.push({label:'Mundial Sub-20 2023',title:'Campeón Mundial Sub-20 · Argentina 2023'}); }catch(_){}
+  return out;
+}
+function _titulosHtml(nom){ return _titulosGanados(nom).map(t=>`<span class="jf-h jf-tit" title="${t.title}"><i class="ti ti-trophy"></i>${t.label}</span>`).join(''); }
+// Torneos en los que participó sin ganarlos: van en el «+» (bloque jd-torneos). [{nombre, anio, cat, color}]
+function _torneosJugados(nom){
+  const out=[]; if(!nom) return out;
+  try{ const J=typeof JUGADORES!=='undefined'&&JUGADORES[nom]; if(J&&J.wc26) out.push({nombre:'Mundial 2026',anio:2026,cat:'Mayor',color:'#FCD34D'}); }catch(_){}
+  let fin13=false; try{ fin13=!!window._isFinalistMun20_2013(nom); }catch(_){}
+  try{ const off=window._juvOfficialStats?window._juvOfficialStats(nom):null; (off&&off.torneos||[]).forEach(t=>{ const m=String(t.cat||'').toLowerCase().match(/sub-?(\d+)/); const c=(typeof CAT_PAL!=='undefined'&&m&&CAT_PAL['sub'+m[1]])||'#94A3B8'; const y=(String(t.label||'').match(/(19|20)\d\d/)||[])[0]; if(!out.some(o=>o.nombre===t.label)) out.push({nombre:t.label+(fin13&&/Mundial Sub-20 2013/.test(t.label)?' · finalista':''),anio:y?+y:null,cat:t.cat||'',color:c}); }); }catch(_){}
+  if(fin13&&!out.some(o=>/Sub-20 2013/.test(o.nombre))) out.push({nombre:'Mundial Sub-20 2013 · finalista',anio:2013,cat:'Sub-20',color:'#CBD5E1'});
+  return out;
+}
+function _torneosJugadosBlock(nom){
+  const T=_torneosJugados(nom); if(!T.length) return '';
+  return `<div class="jd-torneos" style="margin:10px 14px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.6;margin-right:2px">Torneos</span>${T.map(t=>`<span class="jf-h" style="color:${t.color};background:${t.color}22">${t.nombre}</span>`).join('')}</div>`;
+}
+
 // fecha de fallecimiento para leyendas fallecidas
 const LEYENDAS_FALLECIDOS = {
   'Roberto Chery':          '1919-05-30',
@@ -25909,15 +25951,6 @@ function renderJugadores(){
     const _logroCA  = _logros.cam||[];
     const _logroOro = _logros.oro||[];
     const _logroJO  = _logros.jo||[];
-    const _logroBadges = [
-      ..._logroWC.map(y=>`<span title="Campeón del Mundo ${y}" style="background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;border-radius:5px;padding:2px 7px;font-size:.6em;font-weight:700">🏆 ${y}</span>`),
-      ..._logroJO.map(y=>`<span title="Campeón Olímpico ${y} · Juegos Olímpicos" style="background:#FEF3C7;color:#92400E;border:1px solid #FDE68A;border-radius:5px;padding:2px 7px;font-size:.6em;font-weight:700">🏆 JJOO ${y}</span>`),
-      ...(_logroCA.length?[`<span title="Copa América: ${_logroCA.join(', ')}" style="background:#FFF7ED;color:#C2410C;border:1px solid #FED7AA;border-radius:5px;padding:2px 7px;font-size:.6em;font-weight:700">🏆 ${_logroCA.length===1?'Copa América '+_logroCA[0]:'Copa Am. ×'+_logroCA.length}</span>`]:[]),
-      ..._logroOro.map(y=>`<span title="Copa de Oro ${y}" style="background:#FFF1F2;color:#881337;border:1px solid #FECDD3;border-radius:5px;padding:2px 7px;font-size:.6em;font-weight:700">🏆 Copa de Oro ${y}</span>`),
-      ...(_isChamp?[`<span title="Campeón Mundial Sub-20 · Argentina 2023" style="background:#CFFAFE;color:#0891B2;border:1px solid #A5F3FC;border-radius:5px;padding:2px 7px;font-size:.6em;font-weight:700">🏆 Sub-20 2023</span>`]:[]),
-      ...(typeof _isChampSud20_2017==='function'&&_isChampSud20_2017(p.name)?[`<span title="Campeón Sudamericano Sub-20 · Ecuador 2017" style="background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;border-radius:5px;padding:2px 7px;font-size:.6em;font-weight:700">🏆 Sub-20 2017</span>`]:[]),
-      ...(typeof _isFinalistMun20_2013==='function'&&_isFinalistMun20_2013(p.name)?[`<span title="Finalista Mundial Sub-20 · Turquía 2013" style="background:#F3F4F6;color:#374151;border:1px solid #D1D5DB;border-radius:5px;padding:2px 7px;font-size:.6em;font-weight:700">🥈 Sub-20 2013</span>`]:[]),
-    ];
     const _fallBadge=(()=>{
       if(isFallecido){
         const fy=fallecidoDate?fallecidoDate.split('-')[0]:'';
@@ -25947,17 +25980,8 @@ function renderJugadores(){
       isFallecido?`<span class="jf-tag">† ${(fallecidoDate||'').split('-')[0]}</span>`:'',
       (!isFallecido&&selOtra)?`<span class="jf-tag blue">Otra selección</span>`:'',
       (!isFallecido&&!selOtra&&isRetirado)?`<span class="jf-tag">Retirado</span>`:'',
-      isWC?`<span class="jf-tag gold">Mundial 2026</span>`:'',
     ].filter(Boolean).join('');
-    const _logrosHtml=[
-      ..._logroWC.map(y=>`<span class="jf-h" title="Campeón del Mundo ${y}" style="color:#FCD34D;background:rgba(252,211,77,.14)">Mundial ${y}</span>`),
-      ..._logroJO.map(y=>`<span class="jf-h" title="Campeón Olímpico ${y} · Juegos Olímpicos" style="color:#FCD34D;background:rgba(252,211,77,.14)">JJOO ${y}</span>`),
-      ...(_logroCA.length?[`<span class="jf-h" title="Copa América: ${_logroCA.join(', ')}" style="color:#FB923C;background:rgba(251,146,60,.14)">${_logroCA.length===1?'Copa América '+_logroCA[0]:'Copa Am. ×'+_logroCA.length}</span>`]:[]),
-      ..._logroOro.map(y=>`<span class="jf-h" title="Copa de Oro ${y}" style="color:#F87171;background:rgba(248,113,113,.14)">Copa de Oro ${y}</span>`),
-      ...(_isChamp?[`<span class="jf-h" title="Campeón Mundial Sub-20 · Argentina 2023" style="color:#67E8F9;background:rgba(103,232,249,.14)">Sub-20 2023</span>`]:[]),
-      ...(typeof _isChampSud20_2017==='function'&&_isChampSud20_2017(nom)?[`<span class="jf-h" title="Campeón Sudamericano Sub-20 · Ecuador 2017" style="color:#8AD8FF;background:rgba(138,216,255,.14)">Sud. Sub-20 2017</span>`]:[]),
-      ...(typeof _isFinalistMun20_2013==='function'&&_isFinalistMun20_2013(nom)?[`<span class="jf-h" title="Finalista Mundial Sub-20 · Turquía 2013" style="color:#CBD5E1;background:rgba(203,213,225,.14)">Mundial Sub-20 2013</span>`]:[]),
-    ].join('');
+    const _logrosHtml=_titulosHtml(nom); // solo títulos ganados, estilo dorado único (Felipe, 11/12/2026)
     const _juvHtml=_allJuvBadges.map(b=>`<span class="jf-h" style="color:${b.color};background:${b.color}22">${b.label}</span>`).join('');
     return `<div class="jf${isRetOrDead?' off':''}${isFallecido?' jf-fal':(selOtra?' jf-ot':(isRetirado?' jf-ret':''))}" onclick="showJugador('${nomSafe}')" style="--cat:#22D3EE;cursor:pointer;${lesion?'border-color:#EF4444;':''}">
     <div class="jf-top"><span></span><span class="jf-ico">${_famRail(nom)}
@@ -26129,6 +26153,7 @@ function _buildJugadorHTML(nom,closeId){
   :`<div style="font-size:.8em;color:var(--muted);padding:8px 0">No registra convocatorias en el ciclo Bielsa.</div>`;
   const aufLink=aufSlug?`<a href="https://www.auf.org.uy/${aufSlug}/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:4px;font-size:.75em;font-weight:700;color:var(--cel-dk);text-decoration:none;border:1px solid var(--cel-dk)44;border-radius:8px;padding:4px 10px;margin-bottom:10px">🔗 Ver perfil AUF ↗</a>`:'';
   return `
+    ${_torneosJugadosBlock(nom)}
     ${inWC26?`<div style="display:inline-flex;align-items:center;gap:5px;background:var(--gold)22;border:1px solid var(--gold)66;border-radius:8px;padding:4px 10px;font-size:.72em;font-weight:700;color:#92400E;margin-bottom:10px">🏆 Plantel Copa Mundial 2026</div><br>`:''}
     ${aufLink}
     ${mainStats}
@@ -34483,7 +34508,7 @@ function _renderLocalHome(){
       ${lesion?`<div class="jf-les" onclick="event.stopPropagation();_toggleLocalLesionado('${nomSafe}')" title="Click para editar"><i class="ti ti-bandage"></i>${lesion.nota?lesion.nota+' <em>·</em> ':''}${_lesionRestante(lesion.mesLesion,lesion.meses)}</div>`:''}
       ${_sancBadge(j.nom)?`<div class="jf-badges">${_sancBadge(j.nom)}</div>`:''}
       ${_juvStatsBreakdownHTML(j.nom)}
-      ${hist.length?`<div class="jf-tags">${hist.map(h=>`<span class="jf-h" style="color:${h.color};background:${h.color}22">${h.label}</span>`).join('')}</div>`:''}
+      ${(hist.length||_titulosGanados(j.nom).length)?`<div class="jf-tags">${_titulosHtml(j.nom)}${hist.map(h=>`<span class="jf-h" style="color:${h.color};background:${h.color}22">${h.label}</span>`).join('')}</div>`:''}
     </div>
     <div class="jf-foot">
       <span class="jf-tools">
@@ -46438,6 +46463,7 @@ function _isChampSub20(nom){
   }
   return _SUB20_2023_CHAMPS.has(nom.toLowerCase());
 }
+window._isChampSub20=_isChampSub20; window._isChampSud20_2017=_isChampSud20_2017; window._isFinalistMun20_2013=_isFinalistMun20_2013; try{ window._juvOfficialStats=_juvOfficialStats; }catch(_){} // las usan las fichas de Mayor y Local (_titulosGanados, _torneosJugados)
 
 window._editJuvClub = function(nom, el){
   const nomSafe = nom.replace(/'/g,"\\'");
@@ -46771,9 +46797,6 @@ function _juvFichaCard(p, hist, off, extraIcon){
   const _psd=window._paisSecDe(p.nom,p); const paisSec=_psd&&_psd[0];
   const tag=(txt,title,cls)=>`<span class="jf-tag ${cls||''}" title="${title}">${txt}</span>`;
   const badges = [
-    isChamp?tag('Campeón','Campeón Mundial Sub-20 · Argentina 2023','gold'):'',
-    isChamp17?tag('Campeón','Campeón Sudamericano Sub-20 · Ecuador 2017','blue'):'',
-    isFinal13?tag('Finalista','Finalista Mundial Sub-20 · Turquía 2013'):'',
     isJuvFallecido?tag('Fallecido','Fallecido'):'',
     isJuvRetirado?tag('Retirado','Retirado del fútbol profesional'):'',
     window._juvDtTag(p.nom),
@@ -46827,7 +46850,7 @@ function _juvFichaCard(p, hist, off, extraIcon){
     ${_juvStatsBreakdownHTML(p.nom)}
     <div class="jf-tags">
       ${p.noCedido?`<span class="jf-ncl" title="${String(p.nota||'').replace(/"/g,'&quot;')}"><i class="ti ti-ban"></i>No cedido por su club</span>`:''}
-      ${(()=>{const T=(off.torneos||[]); if(!hasOficial||!T.length) return ''; const col=t=>{const m=String(t.cat||'').toLowerCase().match(/sub-?(\d+)/); return (typeof CAT_PAL!=='undefined'&&m&&CAT_PAL['sub'+m[1]])||'#94A3B8';}; if(T.length===1){const c=col(T[0]); return `<span class="jf-h jf-of" style="color:${c};background:${c}22;border:1px solid ${c}55" onclick="event.stopPropagation();_juvOficialInfo('${nomEnc}')" title="Ver torneos oficiales">${T[0].label}</span>`;} return `<span class="jf-h jf-hj jf-of" onclick="event.stopPropagation();_juvOficialInfo('${nomEnc}')" title="Ver torneos oficiales">${T.map(t=>`<i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${col(t)};margin-right:3px"></i>`).join('')} ${T.length} torneos oficiales</span>`;})()}
+      ${_titulosHtml(p.nom)}
       ${hist.filter(h=>/^(Mayor|Local)$/i.test(h.label)).map(h=>`<span class="jf-h" style="color:${h.color};background:${h.color}22">${h.label}</span>`).join('')}
       ${(()=>{const jh=hist.filter(h=>!/^(Mayor|Local)$/i.test(h.label)); if(!jh.length) return ''; if(jh.length===1) return `<span class="jf-h" style="color:${jh[0].color};background:${jh[0].color}22">${jh[0].label}</span>`; return `<span class="jf-h jf-hj" onclick="event.stopPropagation();_juvHistInfo('${nomEnc}')" title="Ver procesos en juveniles">${jh.map(h=>`<i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${h.color};margin-right:3px"></i>`).join('')} Juveniles · ${jh.length} procesos</span>`;})()}
       <span class="jf-add" onclick="_juvHistEdit('${nomEnc}')" title="Agregar historial en otras selecciones juveniles">+ sel.</span>
