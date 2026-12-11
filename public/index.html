@@ -42873,7 +42873,7 @@ function _gnavCollectResults(q, mode){
       if(typeof DT_CATALOG!=='undefined') DT_CATALOG.forEach(dt=>addCT(dt.full, 'Técnicos · Director técnico Selección Mayor', 'estructura', {key:_kEst(dt.full,'dt:'+dt.id)}));
       // Directores técnicos históricos de la Mayor (Técnicos → Historia); los que fueron además jugadores lo dicen (Suppici…)
       if(typeof DT_MAYOR_HIST!=='undefined') DT_MAYOR_HIST.forEach(dt=>{ const _sl=dt.name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); addCT(dt.name, 'Técnicos · Historia · '+String(dt.rol||'').replace(/^Director técnico · /,'DT ')+((dt.ficha&&(dt.ficha.roles||[]).length>1)?' · Jugador y DT':''), 'estructura', {key:'dt:hist-'+_sl}); });
-      [['alonso','CT_MAYOR_ALONSO','Ciclo Alonso'],['bielsa','CT_MAYOR_BIELSA','Ciclo Bielsa'],['forlan','CT_MAYOR_FORLAN','Interino Forlán']].forEach(([id,cn,lab])=>{
+      [['tabarez','CT_MAYOR_TABAREZ','Ciclo Tabárez'],['alonso','CT_MAYOR_ALONSO','Ciclo Alonso'],['bielsa','CT_MAYOR_BIELSA','Ciclo Bielsa'],['forlan','CT_MAYOR_FORLAN','Interino Forlán']].forEach(([id,cn,lab])=>{
         let arr=[]; try{ arr=eval('typeof '+cn+"!=='undefined'?"+cn+':[]'); }catch(_){}
         arr.forEach(m=>addCT(m.name, 'Técnicos · '+nr(m.rol)+' · '+lab, 'estructura', {key:_kEst(m.name,'dt:'+id)}));
       });
@@ -46164,8 +46164,8 @@ window._openCTFicha = function(name){
   if(typeof DT_MAYOR_HIST!=='undefined'){
     DT_MAYOR_HIST.forEach(d=>{ if(d.name===name) apariciones.push({label:'Mayor (DT)',rol:nr(d.rol)}); });
   }
-  [typeof CT_MAYOR_BIELSA!=='undefined'?CT_MAYOR_BIELSA:[],typeof CT_MAYOR_ALONSO!=='undefined'?CT_MAYOR_ALONSO:[]]
-    .forEach((arr,i)=>arr.forEach(m=>{ if(m.name===name) apariciones.push({label:'Mayor – CT '+(i===0?'Bielsa':'Alonso'),rol:nr(m.rol)}); }));
+  [typeof CT_MAYOR_BIELSA!=='undefined'?CT_MAYOR_BIELSA:[],typeof CT_MAYOR_ALONSO!=='undefined'?CT_MAYOR_ALONSO:[],typeof CT_MAYOR_TABAREZ!=='undefined'?CT_MAYOR_TABAREZ:[]]
+    .forEach((arr,i)=>arr.forEach(m=>{ if(m.name===name) apariciones.push({label:'Mayor – CT '+['Bielsa','Alonso','Tabárez'][i],rol:nr(m.rol)}); }));
   if(typeof BIELSA_CONVOCATORIAS!=='undefined'){
     BIELSA_CONVOCATORIAS.forEach(c=>{ (c.ct||[]).forEach(m=>{ if(m.name===name) apariciones.push({label:(c.titulo||c.competencia||'Mayor'),rol:nr(m.rol)}); }); });
   }
@@ -46597,17 +46597,17 @@ window._juvDtInfo=function(nom){
     let _estK=null; try{ _estBuildAllSections().forEach(d=>d.personas.forEach(x=>{ if(x.key==='ct-p:'+_sl) _estK=x.key; })); }catch(_){}
     const _goEst=k=>"showSection('estructura');setTimeout(()=>_estOpenFicha('"+k+"'),80)";
     if(j&&j.dtId&&!_estK) return {call:"showSection('mayor');showTab('tecnicos');selectDT('"+j.dtId+"')",label:'DT'};
-    const ciclos=[['alonso',typeof CT_MAYOR_ALONSO!=='undefined'?CT_MAYOR_ALONSO:[],'Alonso'],['bielsa',typeof CT_MAYOR_BIELSA!=='undefined'?CT_MAYOR_BIELSA:[],'Bielsa'],['forlan',typeof CT_MAYOR_FORLAN!=='undefined'?CT_MAYOR_FORLAN:[],'Forlán']];
+    const ciclos=[['tabarez',typeof CT_MAYOR_TABAREZ!=='undefined'?CT_MAYOR_TABAREZ:[],'Tabárez'],['alonso',typeof CT_MAYOR_ALONSO!=='undefined'?CT_MAYOR_ALONSO:[],'Alonso'],['bielsa',typeof CT_MAYOR_BIELSA!=='undefined'?CT_MAYOR_BIELSA:[],'Bielsa'],['forlan',typeof CT_MAYOR_FORLAN!=='undefined'?CT_MAYOR_FORLAN:[],'Forlán']];
     // Todos los ciclos en que estuvo, en orden cronológico (Felipe, 11/12/2026: Nicola fue entrenador de arqueros de Tabárez, Alonso y Bielsa).
-    // El rótulo sale del rol: DT, «Ayudante de X» o «<Rol> de X, Y y Z»; nunca «Ayudante» para quien tuvo otro rol.
+    // El rótulo sale del rol: DT, «Ayudante de X» o «<Rol> de X, Y y Z»; nunca «Ayudante» para quien tuvo otro rol. Los años entre paréntesis del rol no van.
     const hits=[]; ciclos.forEach(([id,arr,nm])=>{ const m=arr.find(x=>x.name===nom); if(m) hits.push({id,nm,rol:String(m.rol||'').replace(/\s*\(.*\)\s*$/,'').trim()}); });
-    (window.CT_MAYOR_PREVIOS&&CT_MAYOR_PREVIOS[nom]||[]).forEach(x=>hits.unshift({id:null,nm:x.dt,rol:x.rol}));
     if(hits.length){
       const _y=a=>a.length>1?a.slice(0,-1).join(', ')+' y '+a[a.length-1]:a[0];
-      const fst=hits.find(h=>h.id)||hits[0];
+      const _enCat=id=>typeof DT_CATALOG!=='undefined'&&DT_CATALOG.some(d=>d.id===id); // Tabárez no tiene pestaña en Técnicos
+      const fst=hits.find(h=>_enCat(h.id))||{};
       const call=_estK?_goEst(_estK):(fst.id?"showSection('mayor');showTab('tecnicos');selectDT('"+fst.id+"')":null);
       let label;
-      if(hits.some(h=>/^director/i.test(h.rol))) label='DT';
+      if(hits.some(h=>/^director/i.test(h.rol))||(typeof DT_MAYOR_HIST!=='undefined'&&DT_MAYOR_HIST.some(d=>d.name===nom))) label='DT'; // Celso Otero: DT interino 2014-15
       else{ const r=hits[hits.length-1].rol; label=(/^(ayudante|segundo)/i.test(r)?'Ayudante':r)+' de '+_y(hits.map(h=>h.nm)); }
       if(call) return {call,label,largo:label.length>24};
     }
@@ -53007,11 +53007,17 @@ const CT_MAYOR_BIELSA = [
   {iso:'ar',name:'Magalí Conde',    rol:'Logística'},
 ];
 
+// CT Mayor — Ciclo Tabárez (histórico, mar 2006–nov 2021). Fuente: El Observador (06/01/2022 y 2023, salida de Nicola).
+// Nicola subió de la sub-20 a la Mayor en oct 2021 (una doble fecha de Eliminatorias con Tabárez). Sin fuente firme, no se agrega a nadie más.
+const CT_MAYOR_TABAREZ = [
+  {iso:'uy',name:'Oscar W. Tabárez',  rol:'Director técnico (2006–2021)'},
+  {iso:'uy',name:'Celso Otero',       rol:'Ayudante técnico y entrenador de arqueros (2006–2021)'},
+  {iso:'uy',name:'Mario Rebollo',     rol:'Ayudante técnico (2006–2021)'},
+  {iso:'uy',name:'José Herrera (profe)',rol:'Preparador físico (2006–2021)'}, // homónimo del exjugador José Herrera (1965, 57 PJ): ficha aparte
+  {iso:'uy',name:'Jorge Rey',         rol:'Preparador físico (2019–2021)'},
+  {iso:'uy',name:'Carlos Nicola',     rol:'Entrenador de arqueros (oct–nov 2021)'},
+];
 // CT Mayor — Ciclo Alonso (histórico)
-// Ciclos de la Mayor que no tienen lista de cuerpo técnico cargada: solo para el rótulo de la ficha (_juvDtInfo), del más viejo al más nuevo
-window.CT_MAYOR_PREVIOS={
-  'Carlos Nicola':[{dt:'Tabárez',rol:'Entrenador de arqueros'}],
-};
 const CT_MAYOR_ALONSO = [
   {iso:'uy',name:'Diego Alonso',       rol:'Director técnico'},
   {iso:'ar',name:'Gabriel Raimundi',   rol:'Ayudante técnico'},
@@ -53175,6 +53181,12 @@ function _estBuildAllSections(){
     key:_nameToKey(m.name), label:m.name, rol:m.rol||'Cuerpo técnico', fechaNac:m.fechaNac||''
   }));
   if(ctAlonso.length) sections.push({dept:'CT Mayor — Ciclo Alonso', color:'#0891B2', personas:ctAlonso});
+
+  // CT Mayor — Tabárez (histórico, 2006–2021)
+  const ctTabarez = CT_MAYOR_TABAREZ.filter(m=>m.name&&!m.pendiente).map(m=>({
+    key:_nameToKey(m.name), label:m.name, rol:m.rol||'Cuerpo técnico', fechaNac:m.fechaNac||''
+  }));
+  if(ctTabarez.length) sections.push({dept:'CT Mayor — Ciclo Tabárez (2006–2021)', color:'#0891B2', personas:ctTabarez, showAll:true, past:true}); // ciclo cerrado: va entero en «Períodos anteriores», como los DT históricos
 
   // DT Selección Mayor — histórico (todos desde 1917)
   const dtHistMayor = DT_MAYOR_HIST.map(m=>({
