@@ -1688,6 +1688,27 @@ app.post('/api/sb/photo', async (req, res) => {
   }
 });
 
+// Borrar una foto de ex jugador de la Mayor (est:mayor:<slug>) cargada por error (cara dudosa → mejor silueta).
+// Solo esas claves, con sesión (toda escritura pasa por auth.middleware). Felipe, 11/12/2026.
+app.delete('/api/sb/photo', async (req, res) => {
+  try {
+    const objPath = String((req.body || {}).path || '');
+    if (!/^est:mayor:[a-z0-9-]+$/.test(objPath)) return res.status(400).json({ ok: false, error: 'solo fotos est:mayor:<slug>' });
+    await new Promise((resolve, reject) => {
+      const url = new URL(`${SB_URL}/storage/v1/object/auf-fotos/${encodeURIComponent(objPath)}`);
+      const r = https.request(url, { method: 'DELETE', headers: { apikey: SB_WRITE_KEY, Authorization: 'Bearer ' + SB_WRITE_KEY } }, (rr) => {
+        let d = ''; rr.on('data', c => d += c);
+        rr.on('end', () => rr.statusCode >= 400 ? reject(new Error('Storage ' + rr.statusCode + ': ' + d.slice(0, 200))) : resolve());
+      });
+      r.on('error', reject); r.end();
+    });
+    console.log('[foto borrada]', objPath);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(502).json({ ok: false, error: e.message });
+  }
+});
+
 // ── Google Calendar (sincronización automática de atenciones) ─────────────
 // Cuenta de servicio de Google Cloud (sin OAuth de usuario) — autenticación
 // por JWT firmado a mano (RS256) en vez de la librería googleapis, para no
