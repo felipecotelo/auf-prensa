@@ -4248,7 +4248,7 @@ div:is(:has(> .fx-llam),:has(> .fx-llam-row > .fx-llam)) .jf-ncl{display:none} /
 .st-al{margin:-4px 0 12px;padding:8px 14px;border-radius:0 0 14px 14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-top:none;font-size:12px;color:rgba(239,243,248,.7)}.st-al summary{cursor:pointer;font-weight:600;color:rgba(239,243,248,.75)}.st-cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:8px}.st-cols h6{margin:0 0 4px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:rgba(239,243,248,.45)}.st-pl{display:flex;align-items:center;gap:8px;padding:3px 0;border-top:1px solid rgba(255,255,255,.05)}.st-pl span{width:20px;text-align:right;color:rgba(239,243,248,.45);font-size:11px}.st-pl b{flex:1;font-weight:600;color:#F4F7FB}@media(max-width:560px){.st-cols{grid-template-columns:1fr}}
 .jm-pen{margin:-4px 0 12px;padding:10px 14px;border-radius:0 0 14px 14px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-top:none}.jm-pen .h{display:flex;justify-content:space-between;gap:10px;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:rgba(239,243,248,.55)}.jm-pen .h em{font-style:normal;letter-spacing:.02em;text-transform:none;font-size:12px}.jm-pen .c{margin-top:6px;display:flex;flex-direction:column;gap:3px}.jm-pen .r{display:grid;grid-template-columns:18px 1fr 1fr;gap:8px;align-items:center;font-size:12px;color:#F4F7FB}.jm-pen .r b{color:rgba(239,243,248,.45);font-size:11px}.jm-pen .r.t span{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:rgba(239,243,248,.45)}.jm-pen .r span{display:inline-flex;align-items:center;gap:5px}.jm-pen .ok i{color:#4ADE80}.jm-pen .ko{color:#FCA5A5}.jm-pen .ko i{color:#F87171}.jm-pen .na{color:rgba(239,243,248,.3)}
 .jf.jf-ot{border:1px dashed rgba(96,165,250,.55);background:linear-gradient(180deg,rgba(96,165,250,.08),rgba(96,165,250,.02))}.jf.jf-ot .jf-ph-in img{filter:grayscale(.5) opacity(.88)}.jf.jf-ot .jf-num{opacity:.6}
-.jf-dt{display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:10.5px;font-weight:700;line-height:1.2;font-family:inherit;white-space:nowrap;letter-spacing:.06em;text-transform:uppercase;color:#5EEAD4;background:rgba(45,212,191,.14);border:1px solid rgba(45,212,191,.55);border-radius:999px;padding:3px 10px}.jf-dt:hover{background:rgba(45,212,191,.26);color:#99F6E4}.jf-dt i{font-size:12px}.jf-dt.sm{padding:1px 8px;font-size:9.5px}.jf-tags .jf-dt{align-self:center}
+.jf-dt{display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:10.5px;font-weight:700;line-height:1.2;font-family:inherit;white-space:nowrap;letter-spacing:.06em;text-transform:uppercase;color:#5EEAD4;background:rgba(45,212,191,.14);border:1px solid rgba(45,212,191,.55);border-radius:999px;padding:3px 10px}.jf-dt.lg{white-space:normal;text-align:left;border-radius:10px;max-width:100%}.jf-dt:hover{background:rgba(45,212,191,.26);color:#99F6E4}.jf-dt i{font-size:12px}.jf-dt.sm{padding:1px 8px;font-size:9.5px}.jf-tags .jf-dt{align-self:center}
 .jf.jf-fal{border:1px solid rgba(148,163,184,.3);background:linear-gradient(180deg,rgba(100,116,139,.14),rgba(100,116,139,.05))}.jf.jf-fal .jf-ph-in img{filter:grayscale(1) opacity(.7)}.jf.jf-fal .jf-nm,.jf.jf-fal .jf-num{opacity:.55}.jf.jf-fal .jf-tag{color:#94A3B8;border-color:rgba(148,163,184,.4)}
 .jf.jf-off{border-color:rgba(248,113,113,.4)}
 .jf.jf-nc{border-color:#FB923C!important;box-shadow:0 0 0 1px rgba(251,146,60,.28),0 10px 26px rgba(251,146,60,.08)}
@@ -46298,7 +46298,19 @@ window._juvDtInfo=function(nom){
     const _goEst=k=>"showSection('estructura');setTimeout(()=>_estOpenFicha('"+k+"'),80)";
     if(j&&j.dtId&&!_estK) return {call:"showSection('mayor');showTab('tecnicos');selectDT('"+j.dtId+"')",label:'DT'};
     const ciclos=[['alonso',typeof CT_MAYOR_ALONSO!=='undefined'?CT_MAYOR_ALONSO:[],'Alonso'],['bielsa',typeof CT_MAYOR_BIELSA!=='undefined'?CT_MAYOR_BIELSA:[],'Bielsa'],['forlan',typeof CT_MAYOR_FORLAN!=='undefined'?CT_MAYOR_FORLAN:[],'Forlán']];
-    for(const [id,arr,nm] of ciclos){ const m=arr.find(x=>x.name===nom); if(m) return {call:_estK?_goEst(_estK):"showSection('mayor');showTab('tecnicos');selectDT('"+id+"')",label:/director/i.test(m.rol||'')?'DT':'Ayudante de '+nm}; }
+    // Todos los ciclos en que estuvo, en orden cronológico (Felipe, 11/12/2026: Nicola fue entrenador de arqueros de Tabárez, Alonso y Bielsa).
+    // El rótulo sale del rol: DT, «Ayudante de X» o «<Rol> de X, Y y Z»; nunca «Ayudante» para quien tuvo otro rol.
+    const hits=[]; ciclos.forEach(([id,arr,nm])=>{ const m=arr.find(x=>x.name===nom); if(m) hits.push({id,nm,rol:String(m.rol||'').replace(/\s*\(.*\)\s*$/,'').trim()}); });
+    (window.CT_MAYOR_PREVIOS&&CT_MAYOR_PREVIOS[nom]||[]).forEach(x=>hits.unshift({id:null,nm:x.dt,rol:x.rol}));
+    if(hits.length){
+      const _y=a=>a.length>1?a.slice(0,-1).join(', ')+' y '+a[a.length-1]:a[0];
+      const fst=hits.find(h=>h.id)||hits[0];
+      const call=_estK?_goEst(_estK):(fst.id?"showSection('mayor');showTab('tecnicos');selectDT('"+fst.id+"')":null);
+      let label;
+      if(hits.some(h=>/^director/i.test(h.rol))) label='DT';
+      else{ const r=hits[hits.length-1].rol; label=(/^(ayudante|segundo)/i.test(r)?'Ayudante':r)+' de '+_y(hits.map(h=>h.nm)); }
+      if(call) return {call,label,largo:label.length>24};
+    }
     if(_estK) return {call:_goEst(_estK),label:'DT'};
     if(j&&j.estKey&&/^ct-p:/.test(j.estKey)){
       if(nom==='Diego Forlán') return {call:"showSection('mayor');showTab('tecnicos');selectDT('forlan')",label:'DT'};
@@ -46310,7 +46322,7 @@ window._juvDtInfo=function(nom){
 window._juvDtLink=function(nom){ const i=window._juvDtInfo(nom); return i?i.call:null; };
 window._juvDtTag=function(nom,compact){
   const i=window._juvDtInfo(nom); if(!i) return '';
-  return `<button type="button" class="jf-dt${compact?' sm':''}" onclick="event.stopPropagation();${i.call}" title="Ver su perfil de director técnico / cuerpo técnico"><i class="ti ti-whistle"></i>${i.label}</button>`;
+  return `<button type="button" class="jf-dt${compact?' sm':''}${i.largo?' lg':''}" onclick="event.stopPropagation();${i.call}" title="Ver su perfil de director técnico / cuerpo técnico"><i class="ti ti-whistle"></i>${i.label}</button>`;
 };
 // Juegos Olímpicos: en lugar del escudo de la selección se usa la bandera del país (cierre.banderas)
 const _BANDERAS_ES={'uruguay':'uy','emiratos arabes':'ae','emiratos arabes unidos':'ae','senegal':'sn','gran bretana':'gb','reino unido':'gb','mexico':'mx','brasil':'br','espana':'es','japon':'jp','honduras':'hn','egipto':'eg','corea del sur':'kr','belarus':'by','bielorrusia':'by','marruecos':'ma','gabon':'ga','suiza':'ch','nueva zelanda':'nz','argentina':'ar','china':'cn','italia':'it','francia':'fr','alemania':'de'};
@@ -52696,6 +52708,10 @@ const CT_MAYOR_BIELSA = [
 ];
 
 // CT Mayor — Ciclo Alonso (histórico)
+// Ciclos de la Mayor que no tienen lista de cuerpo técnico cargada: solo para el rótulo de la ficha (_juvDtInfo), del más viejo al más nuevo
+window.CT_MAYOR_PREVIOS={
+  'Carlos Nicola':[{dt:'Tabárez',rol:'Entrenador de arqueros'}],
+};
 const CT_MAYOR_ALONSO = [
   {iso:'uy',name:'Diego Alonso',       rol:'Director técnico'},
   {iso:'ar',name:'Gabriel Raimundi',   rol:'Ayudante técnico'},
