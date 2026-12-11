@@ -1466,6 +1466,32 @@ function parseDescensoHTML(html) {
 
 // ── Sudamericano Sub-20 2027 (CONMEBOL, Colombia): grupos, tablas y partidos leídos de 365scores (competencia 5453) ──
 // El sorteo ya está hecho; el fixture todavía no se publicó. Cuando aparezca (o cambien horarios / resultados) la app lo toma sola.
+// Fixture oficial CONMEBOL Sub-20 2027 (posteo de @conmeboltorneos del 11/12/2026 + reglamento, art. 9). Horas pasadas a Uruguay
+// (Colombia +2h). Fase final con hora a confirmar (`sinHora`): CONMEBOL la define al terminar la fase de grupos (art. 13.3).
+const _SUD20_FIXTURE_CONMEBOL = (() => {
+  const MED = 'Estadio Atanasio Girardot, Medellín', ENV = 'Estadio Polideportivo Sur, Envigado';
+  const g = [ // [n°, día, hora UY, local, visitante, grupo, sede]
+    [1,'01-22','22:00','Colombia','Ecuador','A',MED],[2,'01-22','19:00','Perú','Chile','A',MED],
+    [3,'01-23','22:00','Brasil','Venezuela','B',ENV],[4,'01-23','19:00','Bolivia','Uruguay','B',ENV],
+    [5,'01-24','22:00','Perú','Colombia','A',MED],[6,'01-24','19:00','Ecuador','Paraguay','A',MED],
+    [7,'01-25','22:00','Bolivia','Brasil','B',ENV],[8,'01-25','19:00','Venezuela','Argentina','B',ENV],
+    [9,'01-26','22:00','Paraguay','Chile','A',MED],[10,'01-26','19:00','Ecuador','Perú','A',MED],
+    [11,'01-27','22:00','Argentina','Uruguay','B',ENV],[12,'01-27','19:00','Venezuela','Bolivia','B',ENV],
+    [13,'01-28','22:00','Chile','Colombia','A',MED],[14,'01-28','19:00','Paraguay','Perú','A',MED],
+    [15,'01-29','22:00','Uruguay','Brasil','B',ENV],[16,'01-29','19:00','Argentina','Bolivia','B',ENV],
+    [17,'01-31','22:00','Colombia','Paraguay','A',ENV],[18,'01-31','22:00','Chile','Ecuador','A',MED],
+    [19,'01-31','19:00','Brasil','Argentina','B',MED],[20,'01-31','19:00','Uruguay','Venezuela','B',ENV],
+  ].map(([n, d, h, home, away, gr, sede]) => ({ id: 'c' + n, num: n, home, away, gh: null, ga: null, utc: `2027-${d}T${h}:00-03:00`, estado: 'prog', minuto: '',
+    fase: 'Fase de grupos', ronda: '', grupo: 'Grupo ' + gr, sede }));
+  const f = [ // [n°, día, local, visitante, fase, sede]
+    [21,'02-03','1º A','2º B','Semifinal',MED],[22,'02-03','1º B','2º A','Semifinal',MED],
+    [23,'02-04','3º A','4º B','Preclasificatorio',ENV],[24,'02-04','3º B','4º A','Preclasificatorio',ENV],
+    [25,'02-07','Perdedor SF1','Ganador P23','Clasificatorio al Mundial',ENV],[26,'02-07','Perdedor SF2','Ganador P24','Clasificatorio al Mundial',ENV],
+    [27,'02-07','Ganador SF1','Ganador SF2','Final',MED],
+  ].map(([n, d, home, away, fase, sede]) => ({ id: 'c' + n, num: n, home, away, gh: null, ga: null, utc: `2027-${d}T12:00:00-03:00`, sinHora: true, estado: 'prog', minuto: '',
+    fase, ronda: fase, grupo: '', sede }));
+  return [...g, ...f].sort((a, b) => a.utc.localeCompare(b.utc) || a.num - b.num);
+})();
 let _sud20Cache = null;
 app.get('/api/sud20-2027', async (req, res) => {
   try {
@@ -1495,7 +1521,9 @@ app.get('/api/sud20-2027', async (req, res) => {
           utc: m.startTime, estado, minuto: m.gameTimeDisplay || '', fase: m.stageName || '', ronda: m.roundName || '', grupo: m.groupName || '',
           sede: (m.venue && (m.venue.name || m.venue.shortName)) || '' };
       }).sort((a, b) => String(a.utc).localeCompare(String(b.utc)));
-    const data = { ok: true, tabla, partidos, updatedAt: new Date().toISOString() };
+    // Mientras 365scores no tenga el fixture, se usa el oficial de CONMEBOL (publicado el 11/12/2026, Felipe aprobó cargarlo como respaldo).
+    const fuente = partidos.length ? '365scores' : 'conmebol';
+    const data = { ok: true, tabla, partidos: partidos.length ? partidos : _SUD20_FIXTURE_CONMEBOL, fuente, updatedAt: new Date().toISOString() };
     _sud20Cache = { ts: Date.now(), data };
     res.json(data);
   } catch (e) {

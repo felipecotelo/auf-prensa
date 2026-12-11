@@ -41886,6 +41886,13 @@ const SUD20_2027 = {
     'Fase 2 · Preclasificatorio':'3º A vs. 4º B y 3º B vs. 4º A',
     'Fase 2 · Clasificatorios':'Perdedor de la semifinal 1 vs. ganador del primer preclasificatorio, y perdedor de la semifinal 2 vs. ganador del segundo. Cada ganador clasifica al Mundial',
     'Mundial Sub-20 2027':'Los dos finalistas y los dos ganadores de los clasificatorios. En la fase final, el empate se define por penales',
+    // Reglamento CONMEBOL Sub-20 2027 (Felipe, 11/12/2026)
+    'Lista de Buena Fe':'Hasta 23 jugadores (mínimo 2 arqueros), dorsales del 1 al 23. Entrega el miércoles 6/1/2027 a las 18h. Delegación de hasta 31: 23 jugadores y 8 oficiales',
+    'Edad':'Nacidos desde el 1° de enero de 2007',
+    'Cambios por lesión':'Un jugador lesionado se puede sustituir hasta 24h antes del primer partido; un arquero, en cualquier momento del torneo',
+    'Desempate en grupos':'1) Partidos entre los empatados (puntos, diferencia de gol, goles a favor), 2) diferencia de gol en el grupo, 3) goles a favor, 4) menos rojas, 5) menos amarillas, 6) sorteo',
+    'Tarjetas':'Dos amarillas = una fecha de suspensión. Se limpian al empezar la fase final, salvo que la suspensión salga del último partido de grupos',
+    'Fixture':'Publicado por CONMEBOL el 11/12/2026, sujeto a cambios. Uruguay juega toda la fase de grupos en Envigado. La fase final no tiene hora todavía',
   },
   ct:[
     {iso:'uy', name:'Diego Forlán',     rol:'Director técnico', dt:true},
@@ -43459,7 +43466,7 @@ function _sud20Html(d){
       ${chips?`<div class="gt-sub">Partidos del grupo</div>${chips}`:`<div class="gt-nota">El fixture todavía no se publicó: aparece solo cuando CONMEBOL lo confirme.</div>`}</div>`;
   }).join('');
   const fase=d.partidos.filter(m=>!/Grupo|Group/i.test(m.grupo||'')&&/semi|final|clasific|preclas|cuartos|playoff/i.test(m.fase+' '+m.ronda));
-  const kos=fase.length?`<div class="gt-card"><div class="gt-top"><span class="gt-eb">Fase final</span></div><div class="gt-ms">${fase.map(m=>{ const fin=m.estado==='fin'||m.estado==='vivo'; return `<div class="gt-ch${m.home==='Uruguay'||m.away==='Uruguay'?' uy':''}"><span class="gt-d">${fmtD(m.utc)}</span><span class="gt-t">${m.home}</span><b>${fin?m.gh+' – '+m.ga:fmtT(m.utc)+'h'}</b><span class="gt-t r">${m.away}</span></div>`; }).join('')}</div></div>`:'';
+  const kos=fase.length?`<div class="gt-card"><div class="gt-top"><span class="gt-eb">Fase final</span></div><div class="gt-ms">${fase.map(m=>{ const fin=m.estado==='fin'||m.estado==='vivo'; return `<div class="gt-ch${m.home==='Uruguay'||m.away==='Uruguay'?' uy':''}"><span class="gt-d">${fmtD(m.utc)}</span><span class="gt-t">${m.home}</span><b>${fin?m.gh+' – '+m.ga:(m.sinHora?'a conf.':fmtT(m.utc)+'h')}</b><span class="gt-t r">${m.away}</span></div>`; }).join('')}</div></div>`:'';
   return tablas+kos+`<div class="gt-nota">Orden por puntos, diferencia de gol y goles a favor. Los desempates oficiales los define CONMEBOL.</div>`;
 }
 window._sud20Mount=async function(){
@@ -43478,12 +43485,12 @@ async function _sud20Sync(force){
   const nrm=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z]/g,'');
   let cambio=false, nuevos=0;
   uru.forEach(m=>{
-    const esL=m.home==='Uruguay', rival=esL?m.away:m.home, fecha=String(m.utc).slice(0,10), hUY=String(m.utc).slice(11,16);
+    const esL=m.home==='Uruguay', rival=esL?m.away:m.home, fecha=String(m.utc).slice(0,10), hUY=m.sinHora?'':String(m.utc).slice(11,16);
     const ex=list.find(x=>String(x.sud20Id||'')===String(m.id))||list.find(x=>x.compId==='sud20-2027'&&String(x.fecha).slice(0,10)===fecha&&nrm(x.rival)===nrm(rival));
     const lugar=m.sede?(m.sede+(/colombia/i.test(m.sede)?'':' (Colombia)')):'';
     const fase=/Grupo|Group/i.test(m.grupo||'')?m.grupo.replace(/^Group/i,'Grupo'):(m.ronda||m.fase||'');
     if(ex){
-      if(!ex.sud20Id){ ex.sud20Id=m.id; cambio=true; }
+      if(!ex.sud20Id||(/^c\d+$/.test(String(ex.sud20Id))&&String(ex.sud20Id)!==String(m.id))){ ex.sud20Id=m.id; cambio=true; } // el id del fixture de respaldo (c4…) se cambia por el de 365scores cuando aparece
       if(fase&&!ex.fase){ ex.fase=fase; cambio=true; }
       if(!ex.lugar&&lugar){ ex.lugar=lugar; cambio=true; }
       if(!ex.hora&&hUY){ ex.hora=hUY; cambio=true; }
@@ -43492,7 +43499,7 @@ async function _sud20Sync(force){
       if(ex.gLocal==null&&ex.gRival==null&&m.estado==='fin'&&m.gh!=null&&m.ga!=null){ ex.gLocal=esL?m.gh:m.ga; ex.gRival=esL?m.ga:m.gh; cambio=true; } // solo si no hay marcador cargado; no toca `confirmado`
       if(m.estado==='aplazado'&&!ex.suspendido){ ex.suspendido=true; cambio=true; }
     } else {
-      list.push({id:Number(m.id)||Date.now(),sud20Id:m.id,rival,fecha,hora:hUY,lugar,compId:'sud20-2027',oficial:true,fase,paisSede:'Colombia',
+      list.push({id:Number(m.id)||(Date.now()+nuevos),sud20Id:m.id,rival,fecha,hora:hUY,lugar,compId:'sud20-2027',oficial:true,fase,paisSede:'Colombia',
         gLocal:null,gRival:null,titulares:[],subs:[],goles:{},dtPartido:'',gLocal2:null,gRival2:null,titulares2:[],subs2:[],goles2:{},dt2:''});
       cambio=true; nuevos++;
     }
