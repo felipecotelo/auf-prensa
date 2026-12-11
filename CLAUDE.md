@@ -36,6 +36,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - Club: siempre el más reciente en todas las apariciones (incluso convocatorias viejas). Transfermarkt es la referencia. Clubes desde una base única (`CLUBES_DB`, nombre corto + bandera); club nuevo → preguntar.
 - Periodistas con nombre y apellido (Rodrigo Vázquez), nunca apodos.
 - No cambiar puestos de jugadores salvo pedido.
+- Nombre en placas y textos al diseñador (Felipe, 11/12/2026): si a un juvenil lo conocen por el segundo nombre, va en `JUV_NOMBRE_PLACA` (ej. Juan Ignacio Varo → «I. Varo»); la ficha no cambia. Los dos González de la sub-16 van con doble apellido: 7.N. González Souza y 11.N. González Chagas.
 - Doble nacionalidad: bandera chica y tenue al lado del nombre, solo para quien **nació** en otro país (no por pasaporte de ascendencia). Base única `window.JUV_PAIS_SEC` + `paisSec` de `JUGADORES`; helper `_paisSecDe`.
 
 ## Formatos de la web
