@@ -6490,6 +6490,18 @@ function _titulosGanados(nom){
   try{ if(window._isChampSub20(nom)) out.push({label:'Mundial Sub-20 2023',title:'Campeón Mundial Sub-20 · Argentina 2023'}); }catch(_){}
   return out;
 }
+// Versión en texto corto para avisos (cumpleaños): «Campeón del Mundo 1930, JJOO 1924 y 1928 y 4 Copas América».
+function _titulosTexto(nom){
+  const L=(typeof LEYENDAS_LOGROS!=='undefined'&&LEYENDAS_LOGROS[nom])||{}; const y=a=>a.length>1?a.slice(0,-1).join(', ')+' y '+a[a.length-1]:String(a[0]); const p=[];
+  if((L.wc||[]).length) p.push('Campeón del Mundo '+y(L.wc));
+  if((L.jo||[]).length) p.push('JJOO '+y(L.jo));
+  const ca=L.cam||[]; if(ca.length) p.push(ca.length===1?'Copa América '+ca[0]:ca.length+' Copas América');
+  if((L.oro||[]).length) p.push('Copa de Oro '+y(L.oro));
+  _titulosGanados(nom).filter(t=>/Sub-20|Panamericanos/.test(t.label)).forEach(t=>p.push(t.label.replace(/^Sud\. Sub-20 ×(\d+)$/,'$1 Sudamericanos Sub-20').replace(/^Sud\. Sub-20/,'Sudamericano Sub-20')));
+  if(!p.length) return '';
+  const txt=p.length>1?p.slice(0,-1).join(', ')+' y '+p[p.length-1]:p[0];
+  return /^Campeón/.test(txt)?txt:'Campeón de '+txt;
+}
 function _titulosHtml(nom){ return _titulosGanados(nom).map(t=>`<span class="jf-h jf-tit" title="${t.title}"><i class="ti ti-trophy"></i>${t.label}</span>`).join(''); }
 // Torneos en los que participó sin ganarlos: van en el «+» (bloque jd-torneos). [{nombre, anio, cat, color}]
 function _torneosJugados(nom){
@@ -8971,6 +8983,13 @@ function renderInicioHoySeleccion(dayOffset){
         <div class="ih-mt">
           <div class="ih-bdn" style="font-size:${isMob?'13px':'12.5px'};font-weight:700;color:${rowColor}">${c.nom}${leyendaBadge}</div>
           <div style="font-size:${isMob?'11px':'10.5px'};color:${subColor}">${c.tipo} · ${c.fallecido?`hubiera cumplido ${c.edad} años ${rel}`:`${verboCumple} ${c.edad} años ${rel}`}</div>
+          ${(()=>{ // pista sutil para el saludo: títulos ganados y números con la Mayor, en una línea chica (Felipe, 11/12/2026)
+            const tx=typeof _titulosTexto==='function'?_titulosTexto(c.nom):'';
+            const J=(typeof JUGADORES!=='undefined'&&JUGADORES[c.nom])||null, t=J&&J.total;
+            const num=(t&&t.pj)?`${t.pj} PJ${(J.pos!=='POR'&&t.g)?`, ${t.g} ${t.g===1?'gol':'goles'}`:''} con la Mayor`:'';
+            if(!tx&&!num) return '';
+            return `<div style="font-size:10.5px;color:${subColor};margin-top:2px;line-height:1.35">${tx?`<i class="ti ti-trophy" style="color:#FCD34D;font-size:11px;vertical-align:-1px;margin-right:3px"></i>${tx}`:''}${tx&&num?' · ':''}${num}</div>`;
+          })()}
           ${saludoBtn}
         </div>
         <span class="ih-hr"><b>${c.edad}</b><span>Años</span></span>
