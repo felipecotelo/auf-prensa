@@ -7634,7 +7634,7 @@ async function _sbUploadPhoto(key, dataUrl, _attempt){
     if(!_up.ok){ let j={}; try{ j=await _up.json(); }catch(_){} throw new Error(j.error||('HTTP '+_up.status)); }
     // Reemplazar el data: local por la URL de la nube — si no, la foto sigue
     // contando como "pendiente de subir" hasta recargar la página.
-    savePhotoIDB(String(key), _sbPhotoUrl(key));
+    savePhotoIDB(String(key), _sbPhotoUrl(key)+'?v='+Date.now());
     return true;
   }catch(e){
     console.warn('sbUpload error', key, 'intento', _attempt, e?.message||e);
@@ -46007,8 +46007,17 @@ async function _loadJuvPhotoCache(){
 async function _loadPhotosFromSupabase(){
   try{
     // Listar todos los archivos del bucket (una sola llamada al startup)
-    const {data,error}=await _sb.storage.from(_SB_BUCKET).list('',{limit:10000});
-    if(error||!data||!data.length) return;
+    // Supabase devuelve como mucho una página por llamada (hoy corta en 1.500): sin paginar, las fotos
+    // de más allá del corte (orden alfabético) nunca recibían su ?v= y el navegador seguía mostrando la vieja
+    // (Felipe, 12/12/2026: figurita nueva de Valentín Rivera que no aparecía).
+    let data=[];
+    for(let off=0; off<50000; ){
+      const r=await _sb.storage.from(_SB_BUCKET).list('',{limit:1000,offset:off,sortBy:{column:'name',order:'asc'}});
+      if(r.error) break;
+      const pg=r.data||[]; data=data.concat(pg); off+=pg.length;
+      if(!pg.length) break;
+    }
+    if(!data.length) return;
     // Asegurar que _idbPhotos está inicializado antes de parchear
     if(!_idbPhotos) _idbPhotos={};
     let patchedEst=false;
@@ -46045,6 +46054,15 @@ async function _loadPhotosFromSupabase(){
         if(!_pend(_idbPhotos[rawKey])&&_idbPhotos[rawKey]!==url){ _idbPhotos[rawKey]=url; savePhotoIDB(rawKey,url); }
       }
     });
+    // Las claves con tilde ('Valentín Rivera') guardadas en el navegador apuntaban a la URL sin ?v= (caché de 1 h
+    // con la foto vieja): se pasan a la versión de la nube de su clave sin tilde.
+    if(window._juvPhotoCache&&window._juvPhotoCacheNorm){
+      Object.keys(window._juvPhotoCache).forEach(k=>{
+        const v=window._juvPhotoCache[k]; if(_pend(v)) return;
+        const u=window._juvPhotoCacheNorm[k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()];
+        if(u&&u!==v){ window._juvPhotoCache[k]=u; if(_idbPhotos['juv:'+k]!==undefined&&!_pend(_idbPhotos['juv:'+k])){ _idbPhotos['juv:'+k]=u; savePhotoIDB('juv:'+k,u); } }
+      });
+    }
     window._ctFillPhotos&&window._ctFillPhotos();
     // Re-renderizar secciones activas
     if(document.getElementById('sec-juveniles')?.classList.contains('active')) window.renderJuveniles?.();
