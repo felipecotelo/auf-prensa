@@ -564,6 +564,12 @@ body{background:var(--surface);color:var(--text);font-size:14px;line-height:1.5;
 [data-readonly] input:not([type=search]),[data-readonly] textarea,[data-readonly] select{pointer-events:none;user-select:none}
 [data-readonly] [contenteditable]{pointer-events:none;user-select:text}
 .tabs::-webkit-scrollbar{display:none}
+/* Menú de un próximo partido de la Local (12/12/2026): mismo look que las pestañas de la Mayor (#nav-l2) */
+.tabs.loc-ev-tabs{background:#0A1122 linear-gradient(rgba(255,255,255,.1),rgba(255,255,255,.1)) no-repeat center bottom / calc(100% - 2.5rem) 1px;border:none;border-radius:12px;padding:6px 8px 7px;gap:4px;align-items:center;justify-content:safe center;flex-wrap:nowrap}
+.tabs.loc-ev-tabs .tab{flex:0 0 auto;height:28px;padding:0 12px;border:1px solid transparent;border-radius:8px;margin-bottom:0;font-size:11.5px;font-weight:600;color:rgba(255,255,255,.52);background:none;justify-content:center;gap:6px;white-space:nowrap}
+.tabs.loc-ev-tabs .tab:hover:not(.active){color:#fff;background:rgba(255,255,255,.06)}
+.tabs.loc-ev-tabs .tab.active{color:#8AD8FF;background:rgba(0,157,216,.14);border-color:transparent;font-weight:700}
+.tabs.loc-ev-tabs .tab i{font-size:12.5px;opacity:.7}
 #nav-l2.tabs{padding:0}
 #nav-l2.tabs .tab{flex:1;justify-content:center;padding:10px 4px 12px;font-size:11px}
 .tab{
@@ -34153,7 +34159,18 @@ const SELECCION_LOCAL = {
   // Próximos partidos (Felipe, 10/12/2026): aparte de `partidos` para que no sumen en Jugados ni en las fichas. Sin hora ni estadio hasta confirmarlos.
   // Cuando se juegue, pasa a `partidos` con resultado, convocados, etc.
   proximos: [
-    {id:'local-mexico-2027', ventana:'Viaje a México · enero 2027', fechaISO:'2027-01-28', rival:'México', tipo:'Amistoso', ciudad:'Querétaro, México', estadio:'', hora:'', nota:'A falta de la firma'},
+    {id:'local-mexico-2027', ventana:'Viaje a México · enero 2027', fechaISO:'2027-01-28', rival:'México', tipo:'Amistoso', ciudad:'Querétaro, México', estadio:'', hora:'', nota:'A falta de la firma',
+     // Menú del partido (Felipe, 12/12/2026): mismas pestañas que la Mayor (Calendario, Prensa y marketing, Jugadores, Pizarra, Diseño, Info general).
+     // Se llena a medida que haya información; lo vacío se muestra «a confirmar», nunca se inventa. Anuncio oficial previsto: 15/12/2026.
+     menu:{
+       dt:'',            // a confirmar (Diego Pérez fue el DT de 2024, no se asume)
+       anuncio:'2026-12-15',
+       calendario:[],    // {fecha:'AAAA-MM-DD', hora:'18:00', txt:'Viaje a México', tipo:'viaje'|'entreno'|'partido'|'prensa'|'mkt'|'team'}
+       prensa:[],        // {fecha, hora, txt:'Conferencia de prensa', quien:'DT', tipo:'prensa'|'mkt'}
+       convocados:null,  // {fecha:'Convocatoria · dd/mm', POR:[{nom,club}], DEF:[], MED:[], DEL:[]}
+       diseno:[],        // {pieza:'Placa de convocatoria', jugador:'', fecha:''}
+       info:[],          // datos sueltos confirmados: {t:'Hotel', v:'…'}
+     }},
   ],
 };
 
@@ -34215,7 +34232,8 @@ function _seedLocalPizarra(){
 let _localPartidoId = null;
 let _localTab = 'partidos'; // 'partidos' | 'jugadores'
 let _localJugNom = null;
-window.__vsLocal={get:()=>({partido:_localPartidoId,tab:_localTab,jug:_localJugNom}),set:(o)=>{ _localPartidoId=o.partido??null; _localTab=o.tab||_localTab; _localJugNom=o.jug??null; }};
+let _localEvTab = 'calendario'; // pestaña del menú de un próximo partido (Uruguay vs. México)
+window.__vsLocal={get:()=>({partido:_localPartidoId,tab:_localTab,jug:_localJugNom,evTab:_localEvTab}),set:(o)=>{ _localPartidoId=o.partido??null; _localTab=o.tab||_localTab; _localJugNom=o.jug??null; _localEvTab=o.evTab||_localEvTab; }};
 
 const KLocalPos  = 'auf4_local_pos';
 const LOCAL_NAC_DATES = {
@@ -34343,6 +34361,8 @@ function renderSecLocal(){
   if(!el) return;
   if(_localJugNom){
     el.innerHTML = _renderLocalFicha(_localJugNom);
+  } else if(_localPartidoId && (SELECCION_LOCAL.proximos||[]).some(x=>x.id===_localPartidoId&&x.menu)){
+    el.innerHTML = _renderLocalEvento(_localPartidoId);
   } else if(_localPartidoId){
     el.innerHTML = _renderLocalPartidoPizarra(_localPartidoId);
   } else {
@@ -34358,6 +34378,7 @@ window._localBack = function(){
 };
 window._localOpenPartido = function(id){ _localPartidoId=id; renderSecLocal(); };
 window._localSetTab = function(t){ _localTab=t; renderSecLocal(); };
+window._localSetEvTab = function(t){ _localEvTab=t; renderSecLocal(); window.scrollTo({top:0,behavior:'smooth'}); document.querySelector('.loc-ev-tabs .tab.active')?.scrollIntoView({block:'nearest',inline:'center'}); };
 window._localOpenJug = function(nom){ _showLocalJugModal(nom); };
 
 window._clickMayorPhoto = function(mayorKeyEnc){
@@ -34525,11 +34546,12 @@ function _renderLocalHome(){
     const h = (String(p.hora||'').match(/(\d{1,2}:\d{2})/)||[])[1];
     const sub = [wd, h?h+'h':'', p.estadio?p.estadio+', '+p.ciudad:p.ciudad, p.nota?`<span style="color:#FCD34D">${p.nota.toLowerCase()}</span>`:''].filter(Boolean).join(' · ');
     const crest = typeof _escudoSeleccion==='function'?_escudoSeleccion(p.rival,30):'';
-    return `${_venHdr(p.ventana)}<div class="jm-card" style="--cat:#22D3EE;cursor:default">
+    return `${_venHdr(p.ventana)}<div class="jm-card" style="--cat:#22D3EE;cursor:${p.menu?'pointer':'default'}"${p.menu?` onclick="_localEvTab='calendario';_localOpenPartido('${p.id}')"`:''}>
       <span class="pz-d"><b>${iso[2]?parseInt(iso[2],10):''}</b><span>${iso[1]?_MESL[parseInt(iso[1],10)-1]:''} ${iso[0]||''}</span></span>
       <span class="jm-esc">${crest}</span>
       <span class="jm-mt"><b>Uruguay vs. <em>${p.rival}</em>${p.tipo?`<i class="jm-b">${p.tipo}</i>`:''}</b><span>${sub}</span></span>
       ${h?`<span class="jm-sc"><b>${h}h</b><em>Por jugar</em></span>`:`<span class="jm-sc"><b style="color:rgba(239,243,248,.4)">–</b><em>Hora por confirmar</em></span>`}
+      ${p.menu?'<i class="ti ti-chevron-right jm-ch"></i>':''}
     </div>`;
   }).join('');
   const cards = partidos.map(p=>{
@@ -34772,6 +34794,86 @@ function _renderLocalFicha(nom){
   </div>`;
 }
 
+
+// ── Menú de un próximo partido de la Local (Felipe, 12/12/2026: «pestañas del estilo de la Mayor») ──
+// Mismas pestañas y orden que la Fecha FIFA (sin Llegadas ni Fixture: es un solo partido), barra `_juvTabsBar`,
+// encabezado `_pgHero`. Todo sale de `SELECCION_LOCAL.proximos[].menu`; lo que no está cargado dice «a confirmar».
+const LOCAL_EV_TABS=[
+  {id:'calendario',label:'Calendario',icon:'ti-calendar'},
+  {id:'prensa',label:'Prensa y marketing',icon:'ti-list-check'},
+  {id:'jugadores',label:'Jugadores',icon:'ti-users'},
+  {id:'pizarra',label:'Pizarra',icon:'ti-ball-football'},
+  {id:'diseno',label:'Diseño',icon:'ti-photo'},
+  {id:'info',label:'Info general',icon:'ti-info-circle'},
+];
+function _renderLocalEvento(id){
+  const p=(SELECCION_LOCAL.proximos||[]).find(x=>x.id===id); if(!p) return '';
+  const M=p.menu||{};
+  if(!LOCAL_EV_TABS.some(t=>t.id===_localEvTab)) _localEvTab='calendario';
+  const AC='<span class="sh-tg gold">a confirmar</span>';
+  const _fl=iso=>{ if(!iso) return ''; const d=new Date(iso+'T12:00:00'); const s=d.toLocaleDateString('es-UY',{weekday:'long',day:'numeric',month:'numeric',year:'numeric'}); return s.replace(/^\w/,c=>c.toUpperCase()); };
+  const _h=x=>{ const m=String(x||'').match(/(\d{1,2}:\d{2})/); return m?m[1]+'h':''; };
+  const vacio=(icon,tit,sub)=>`<div style="text-align:center;padding:48px 16px;color:var(--muted)">
+      <i class="ti ${icon}" style="font-size:2.5rem;display:block;margin-bottom:10px;opacity:.3"></i>
+      <div style="font-weight:700;margin-bottom:4px;color:var(--text)">${tit}</div>
+      <div style="font-size:.8em;max-width:380px;margin:0 auto;line-height:1.5">${sub}</div></div>`;
+  const hero=(tit,desc)=>_pgHero('Selección Local · Amistoso vs. '+p.rival, String(tit).replace(/(\S+)$/,'<span class="acc">$1</span>'), desc, _fl(p.fechaISO)+' · '+(p.ciudad||'sede a confirmar'));
+  const filaPartido=`<div class="sh-row"><span class="sh-rk" style="min-width:52px;font-weight:700;color:#8AD8FF">${_h(p.hora)||'–'}</span><span class="sh-nm" style="flex:1"><button style="cursor:default">Uruguay vs. ${p.rival}</button><em class="sh-tg">Partido</em>${p.nota?`<em class="sh-tg gold">${p.nota.toLowerCase()}</em>`:''}</span><span style="font-size:12px;color:rgba(239,243,248,.5)">${p.estadio?p.estadio+', ':''}${p.ciudad||''}${p.estadio?'':' · estadio a confirmar'}</span></div>`;
+  const fila=e=>`<div class="sh-row"><span class="sh-rk" style="min-width:52px;font-weight:700;color:#8AD8FF">${_h(e.hora)||'–'}</span><span class="sh-nm" style="flex:1"><button style="cursor:default">${e.txt||''}</button>${e.tipo?`<em class="sh-tg">${({viaje:'Viaje',entreno:'Entrenamiento',partido:'Partido',prensa:'Prensa',mkt:'Marketing',team:'General'})[e.tipo]||e.tipo}</em>`:''}${e.quien?`<em class="sh-tg navy">${e.quien}</em>`:''}</span></div>`;
+  const porDia=(lista,conPartido)=>{
+    const dias={}; (lista||[]).forEach(e=>{ (dias[e.fecha||'']=dias[e.fecha||'']||[]).push(e); });
+    if(conPartido&&p.fechaISO) dias[p.fechaISO]=dias[p.fechaISO]||[];
+    return Object.keys(dias).sort().map(f=>{
+      const evs=dias[f].slice().sort((a,b)=>String(a.hora||'99').localeCompare(String(b.hora||'99')));
+      return `<div class="sh-card"><div class="sh-h"><span>${f?_fl(f):'Fecha a confirmar'}</span><em>${evs.length+(conPartido&&f===p.fechaISO?1:0)}</em></div>${conPartido&&f===p.fechaISO?filaPartido:''}${evs.map(fila).join('')}</div>`;
+    }).join('');
+  };
+  let body='';
+  const T=_localEvTab;
+  if(T==='calendario'){
+    body=hero('Calendario','Viaje, entrenamientos y actividades día a día. Se cargan a medida que se confirman.')+
+      porDia(M.calendario,true)+
+      (!(M.calendario||[]).length?`<div class="sx-note" style="border-color:rgba(252,211,77,.3)"><span class="t" style="margin:0 8px 4px 0">A confirmar</span>Viaje, entrenamientos, hora y estadio del partido. El anuncio oficial está previsto para el ${_fl(M.anuncio).replace(/ de \d{4}$/,'').toLowerCase()||'—'}.</div>`:'');
+  } else if(T==='prensa'){
+    body=hero('Prensa y marketing',`Registro de actividades del plantel y el director técnico${M.dt?` <b class="acc">${M.dt}</b>`:''}.`)+
+      ((M.prensa||[]).length?porDia(M.prensa,false):vacio('ti-list-check','Sin actividades cargadas todavía','Conferencias, notas, zona mixta y acciones de marketing se suman cuando estén confirmadas.'));
+  } else if(T==='jugadores'){
+    const cv=M.convocados;
+    const POS=[['POR','Goleros'],['DEF','Defensas'],['MED','Mediocampistas'],['DEL','Delanteros']];
+    body=hero('Jugadores',cv&&cv.fecha?cv.fecha:'Convocados para el amistoso.')+
+      (cv?POS.filter(([k])=>(cv[k]||[]).length).map(([k,l])=>`<div class="sh-card"><div class="sh-h"><span>${l}</span><em>${cv[k].length}</em></div>${cv[k].map(j=>`<div class="sh-row" style="cursor:pointer" onclick="_localOpenJug('${String(j.nom).replace(/'/g,"\\'")}')"><span class="sh-rk">${j.num??''}</span><span class="sh-nm" style="flex:1"><button>${j.nom}</button></span><span style="font-size:12px;color:rgba(239,243,248,.5)">${_clubCorto(j.club||'')}</span></div>`).join('')}</div>`).join('')
+        :vacio('ti-users','Lista de jugadores por confirmar',`Se carga cuando ${M.dt||'el cuerpo técnico'} anuncie la convocatoria oficial.`));
+  } else if(T==='pizarra'){
+    const pz=(typeof LOCAL_PIZARRA!=='undefined'?LOCAL_PIZARRA:[]).find(x=>x.localId===p.id);
+    let pizarra='';
+    if(pz&&typeof window._buildJuvAmistosos==='function'){ try{ _seedLocalPizarra(); window._amistDetailOpen=pz.id; pizarra=window._buildJuvAmistosos('local','ciclo','#22D3EE',null); }catch(e){ console.warn('pizarra local:',e); } }
+    body=pizarra?`<div style="margin-top:4px">${pizarra}</div>`:hero('Pizarra','Formación, goles y tarjetas del partido.')+vacio('ti-ball-football','Partido por confirmar','La Pizarra se arma cuando se confirmen el partido y la convocatoria (misma Pizarra común de la Selección Local).');
+  } else if(T==='diseno'){
+    body=hero('Diseño','Control de jugadores usados en piezas gráficas.')+
+      ((M.diseno||[]).length?`<div class="sh-card"><div class="sh-h"><span>Piezas</span><em>${M.diseno.length}</em></div>${M.diseno.map(d=>`<div class="sh-row"><span class="sh-nm" style="flex:1"><button style="cursor:default">${d.pieza||''}</button>${d.jugador?`<em class="sh-tg navy">${d.jugador}</em>`:''}</span><span style="font-size:12px;color:rgba(239,243,248,.5)">${d.fecha?_fl(d.fecha):''}</span></div>`).join('')}</div>`
+        :vacio('ti-photo','Sin piezas cargadas todavía','Placas de convocatoria, MD-1 y MD se registran cuando haya lista.'));
+  } else if(T==='info'){
+    const row=(t,v)=>`<div class="sh-row"><span style="min-width:130px;font-size:12px;color:rgba(239,243,248,.55)">${t}</span><span class="sh-nm" style="flex:1"><button style="cursor:default">${v}</button></span></div>`;
+    body=hero('Info general','Datos del partido. Lo que todavía no está confirmado figura «a confirmar».')+
+      `<div class="sh-card"><div class="sh-h"><span>Partido</span><em>${p.tipo||''}</em></div>
+        ${row('Rival',p.rival)}
+        ${row('Fecha',_fl(p.fechaISO)||AC)}
+        ${row('Hora (UY)',_h(p.hora)||AC)}
+        ${row('Ciudad',p.ciudad||AC)}
+        ${row('Estadio',p.estadio||AC)}
+        ${row('Director técnico',M.dt||AC)}
+        ${row('Estado',p.nota?`<span style="color:#FCD34D">${p.nota}</span>`:'Confirmado')}
+        ${M.anuncio?row('Anuncio oficial',_fl(M.anuncio)+(M.anuncio>=TODAY?' (previsto)':'')):''}
+        ${(M.info||[]).map(x=>row(x.t,x.v)).join('')}
+      </div>`;
+  }
+  return `<div style="max-width:1000px;margin:0 auto;padding:16px 16px 40px">
+    <button onclick="_localBack()" class="rd-btn ghost sm" style="margin-bottom:10px"><i class="ti ti-arrow-left"></i>Selección Local</button>
+    <div class="tabs loc-ev-tabs">${LOCAL_EV_TABS.map(t=>`<button class="tab${t.id===_localEvTab?' active':''}" onclick="_localSetEvTab('${t.id}')"><i class="ti ${t.icon}"></i>${t.label}</button>`).join('')}</div>
+    <div style="margin-top:12px">${body}</div>
+  </div>`;
+}
+window._renderLocalEvento=_renderLocalEvento;
 function _renderLocalPartidoPizarra(id){
   const pz=LOCAL_PIZARRA.find(x=>x.localId===id);
   if(!pz||typeof window._buildJuvAmistosos!=='function') return _renderLocalPartido(id);
