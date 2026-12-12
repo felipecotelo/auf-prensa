@@ -78,6 +78,7 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - Toda semifinal/final del fútbol uruguayo y todo torneo oficial que nos toque va al Calendar apenas se sabe.
 - Calendar de Google y calendario de la app son cosas distintas: no mezclar.
 - «Juega la XX» (Felipe, 11/12/2026): cada día que una categoría juega, además del partido va un evento de día completo «Juega la 20» (la 16, la 15…) en el color de la categoría (sub-20 = 6, sub-16 = 3, sub-15 = 9), libre y sin descripción.
+- Selección Local = marrón chocolate (Felipe, 12/12/2026): todo evento «Local | …» va en «Marrón chocolate» (#795548), color nuevo de la paleta de la web de Google Calendar. La API solo acepta `colorId` 1–11 (rechaza el 12), así que no se puede poner por API: se cambia a mano en la web (clic derecho → Marrón chocolate). Hoy la app no crea eventos de la Local. No usar flamingo (Suárez) ni arándano/uva (sub-15/sub-16).
 - Torneos en el Calendar (Felipe, 11/12/2026): van los partidos, como siempre (con hora, rival y estadio). Nada de info de reglamento (cupos, repechajes, formatos) ni plazos administrativos: eso va en Info general del torneo y en Recordatorios de la app.
 
 ## Cumpleaños y fechas históricas
