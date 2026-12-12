@@ -10575,10 +10575,27 @@ window._tareaRecQuitar=function(idx){
   delete t.recId; stor.set(KTareasLog,list);
   renderInicio();
 };
+// «Comunicar …» (tarea o recordatorio) tildado → se crea sola la tarea siguiente: mandar el link a prensa y a los grupos de Noticias
+// de la categoría (Felipe, 12/12/2026: mismo criterio que «Publicar alineación» → «Enviar a prensa…»). Solo agrega; si ya existe, no duplica.
+function _comunicarSiguiente(titulo,tags){
+  try{
+    const m=String(titulo||'').trim().match(/^comunicar\s+(.+)$/i); if(!m) return false;
+    const que=m[1].replace(/\s+cuando\s+(haya|tengamos|est[eé]).*$/i,'').trim(); if(!que) return false;
+    const txt='Enviar a prensa y a los grupos de noticias el link de '+que;
+    const list=_tareasLog(); if(list.some(x=>x&&x.txt===txt)) return false;
+    const nueva={txt,done:false,fecha:TODAY}; if(Array.isArray(tags)&&tags.length) nueva.tags=tags.slice();
+    const d=new Date(); d.setMinutes(d.getMinutes()+10); const hora=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+    const l=_recGet(), r={id:'tarea-'+Date.now(),tareaRef:true,titulo:txt,detalle:'Grupo de prensa y '+_recGruposNoticias(que),etiqueta:_tkEtiqueta(nueva),vence:d.toLocaleDateString('en-CA'),hora,hecho:false};
+    l.push(r); nueva.recId=r.id; list.push(nueva);
+    stor.set(KRecordatorios,l); stor.set(KTareasLog,list);
+    return true;
+  }catch(e){ console.warn('comunicar → enviar link:',e); return false; }
+}
 window._inicioTareaToggle=function(idx){
   const list=_tareasLog();
   if(list[idx]){ list[idx].done=!list[idx].done; _tareaRecSync(list[idx].recId,{hecho:list[idx].done}); }
   stor.set(KTareasLog,list);
+  if(list[idx]&&list[idx].done) _comunicarSiguiente(list[idx].txt,_tkEff(list[idx]));
   renderInicio();
 };
 window._inicioTareaDel=function(idx){
@@ -12539,6 +12556,7 @@ window._recHecho=function(id){
   else { r.hecho=true; r.hechoEn=new Date().toISOString(); }
   stor.set(KRecordatorios,l);
   if(r.tareaRef){ const tl=_tareasLog(); const t=tl.find(x=>x.recId===id); if(t){ t.done=!!r.hecho; stor.set(KTareasLog,tl); } } // un recordatorio de tarea tildado da por hecha la tarea
+  if(r.hecho){ const t=r.tareaRef?_tareasLog().find(x=>x.recId===id):null; _comunicarSiguiente(r.titulo,t?_tkEff(t):null); }
   const n=document.getElementById('rec-noti'); if(n) n.remove();
   if(typeof renderInicio==='function') renderInicio();
 };
