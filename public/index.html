@@ -11505,7 +11505,21 @@ function _recGolesResDerivados(){
     Object.keys(store).forEach(k=>{ if((store[k].ts||0)<lim){ delete store[k]; cambio=true; } });
     if(cambio){ try{ localStorage.setItem(KG,JSON.stringify(store)); }catch(_){} }
     const manual=stor.get('auf4_rec_manual',{});
-    Object.values(store).forEach(g=>{ const mn=manual[g.id]||{}; out.push({id:g.id,titulo:g.titulo,detalle:g.detalle,vence:g.vence,hora:g.hora,etiqueta:g.etiqueta,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null}); });
+    // Varios goles del mismo jugador en el mismo partido = una sola tarea (Felipe, 13/12/2026): «doblete», «triplete», «los N goles», con todos los minutos.
+    // Cada gol sigue guardado aparte; el id del grupo lleva la cantidad (…|x2), así un gol nuevo después de tildarla la reabre con el minuto sumado.
+    const grupos={}, sueltos=[];
+    Object.values(store).forEach(g=>{ const p=String(g.id).split('|'); if(p.length===5&&p[2]==='gol'&&!/e\.c\./.test(p[4])){ const k=p.slice(0,4).join('|'); (grupos[k]=grupos[k]||[]).push(g); } else sueltos.push(g); });
+    const fila=(id,g,tit,det,miembros)=>{ const mn=manual[id]||{}, h=!!mn.hecho||(!mn.no&&miembros.length>1&&miembros.every(x=>(manual[x.id]||{}).hecho));
+      out.push({id,titulo:tit,detalle:det,vence:g.vence,hora:g.hora,etiqueta:g.etiqueta,hecho:h,hechoEn:h?(mn.hechoEn||(manual[miembros[miembros.length-1].id]||{}).hechoEn||new Date().toISOString()):null}); };
+    sueltos.forEach(g=>fila(g.id,g,g.titulo,g.detalle,[g]));
+    Object.entries(grupos).forEach(([k,gs])=>{
+      const mins=x=>parseInt(String(x.id).split('|')[4],10)||0; gs.sort((a,b)=>mins(a)-mins(b));
+      if(gs.length===1){ const g=gs[0]; fila(g.id,g,g.titulo,g.detalle,[g]); return; }
+      const ult=gs[gs.length-1], nom=(ult.titulo.match(/ del gol de (.+) al grupo de noticias$/)||[])[1]||'';
+      const que=gs.length===2?'del doblete':gs.length===3?'del triplete':`de los ${gs.length} goles`;
+      const ms=gs.map(x=>String(x.id).split('|')[4]), lista=ms.slice(0,-1).join(', ')+' y '+ms[ms.length-1];
+      fila(`${k}|x${gs.length}`,ult,`Enviar noticia ${que} de ${nom} al grupo de noticias`,ult.detalle.replace(/ · gol .*$/,'')+` · goles ${lista}`,gs);
+    });
   }catch(e){ console.warn('recordatorios de goles:',e); }
   return out;
 }
@@ -12525,7 +12539,9 @@ window._recHecho=function(id){
   if(/^(alin|alipub|alitw|ficha|infdis|pub|sem|bebes|tv[1-6]|tw[46]?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|hito)\|/.test(String(id))){
     const man=stor.get('auf4_rec_manual',{}), cur=man[id]||{};
     const keep=Array.isArray(cur.cats)?{cats:cur.cats}:{}; // «qué categorías entrenan» se conserva al tildar/destildar
-    man[id]= cur.hecho ? keep : {...keep,hecho:true,hechoEn:new Date().toISOString()};
+    // Goles juntados (resgol|…|xN): si figura hecho porque se tildaron los goles sueltos, destildarlo lo marca `no`.
+    const _gm=String(id).match(/^(resgol\|.+)\|x\d+$/), _her=_gm&&!cur.hecho&&!cur.no&&(()=>{ try{ const st=JSON.parse(localStorage.getItem('auf4_res_goles')||'{}')||{}; const ks=Object.keys(st).filter(k=>k.startsWith(_gm[1]+'|')); return ks.length>1&&ks.every(k=>(man[k]||{}).hecho); }catch(_){ return false; } })();
+    man[id]= _her ? {...keep,no:true} : cur.hecho ? keep : {...keep,hecho:true,hechoEn:new Date().toISOString()};
     stor.set('auf4_rec_manual',man);
     const n=document.getElementById('rec-noti'); if(n) n.remove();
     // Llegadas, reels y avisos de hoy: solo se repinta el panel de recordatorios (repintar todo Inicio tardaba ~1 s por tilde).
