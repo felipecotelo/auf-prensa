@@ -6520,6 +6520,13 @@ function _titulosTexto(nom){
   return /^Campeón/.test(txt)?txt:'Campeón de '+txt;
 }
 function _titulosHtml(nom){ return _titulosGanados(nom).map(t=>`<span class="jf-h jf-tit" title="${t.title}"><i class="ti ti-trophy"></i>${t.label}</span>`).join(''); }
+// Premios individuales de torneos (goleador, mejor arquero…), cargados en `premios` de cada competencia (Felipe, 14/12/2026: «son datos de color»): chip chico y tenue, nunca dorado.
+function _premiosInd(nom){
+  const out=[]; if(!nom) return out;
+  try{ Object.values(window.COMP_DATA||{}).forEach(C=>{ (C&&C.premios||[]).forEach(x=>{ if(x.ganador!==nom) return; const ci=C.cierre||{}; const y=(String(ci.cuando||C.fecha||'').match(/(19|20)\d\d/)||[])[0]||''; const t=(ci.titulo||C.label||'').replace(/\s*\(.*\)\s*$/,''); out.push({label:x.titulo.replace(/ del torneo$/i,'')+' · '+t+(y?' '+y:''),title:x.titulo+' · '+(ci.titulo||C.label||'')+(y?' '+y:'')+(x.det?' · '+x.det:'')}); }); }); }catch(_){}
+  return out;
+}
+function _premiosHtml(nom){ return _premiosInd(nom).map(t=>`<span class="jf-h" style="color:rgba(239,243,248,.6);background:rgba(239,243,248,.06)" title="${String(t.title).replace(/"/g,'&quot;')}"><i class="ti ti-award"></i>${t.label}</span>`).join(''); }
 // Torneos en los que participó sin ganarlos: van en el «+» (bloque jd-torneos). [{nombre, anio, cat, color}]
 function _torneosJugados(nom){
   const out=[]; if(!nom) return out;
@@ -26176,7 +26183,7 @@ function renderJugadores(){
       ${_sancBadge(nom)?`<div class="jf-badges">${_sancBadge(nom)}</div>`:''}
       ${_juvStatsBreakdownHTML(nom)}
       <div class="jf-tags">
-        ${_logrosHtml}${_juvHtml}
+        ${_logrosHtml}${_juvHtml}${_premiosHtml(nom)}
         <span class="jf-add" onclick="event.stopPropagation();_editMayorJuvTags('${nomSafe}')" title="Categorías juveniles">${_allJuvBadges.length?'✎':'+ juvenil'}</span>
         ${window._juvDtTag(nom)||(d.estKey?`<span class="jf-add" onclick="event.stopPropagation();_goToEstFicha('${d.estKey}')">Perfil DT</span>`:'')}
       </div>
@@ -26280,7 +26287,8 @@ function _buildJugadorHTML(nom,closeId){
   // Títulos y torneos
   const tit=_titulosGanados(nom), tor=_torneosJugados(nom);
   const titHtml=tit.length?`<div class="jx-chips">${tit.map(t=>`<span class="jx-chip gold" title="${t.title||''}"><i class="ti ti-trophy"></i>${t.label}</span>`).join('')}</div>`:'';
-  const torHtml=tor.length?`<div class="jx-chips">${tor.map(t=>`<span class="jx-chip" style="--c:${t.color||'#38BDF8'}">${t.nombre}</span>`).join('')}</div>`:'';
+  const _pri=_premiosInd(nom);
+  const torHtml=(tor.length||_pri.length)?`<div class="jx-chips">${tor.map(t=>`<span class="jx-chip" style="--c:${t.color||'#38BDF8'}">${t.nombre}</span>`).join('')}${_pri.map(t=>`<span class="jx-chip" style="--c:#CBD5E1" title="${String(t.title).replace(/"/g,'&quot;')}"><i class="ti ti-award"></i>${t.label}</span>`).join('')}</div>`:'';
   // Juveniles
   const jb=typeof _juvStatsBreakdown==='function'?_juvStatsBreakdown(nom):null;
   const juvHtml=jb?`<div class="jx-grid4">${jb.porCategoria.map(c=>`<div class="jx-num" style="--c:${c.color}"><b>${c.pj}</b><em>${c.label} · PJ</em>${c.g?`<small>${c.g} gol${c.g!==1?'es':''}</small>`:''}</div>`).join('')}</div>`:'';
@@ -34675,7 +34683,7 @@ function _renderLocalHome(){
       ${lesion?`<div class="jf-les" onclick="event.stopPropagation();_toggleLocalLesionado('${nomSafe}')" title="Click para editar"><i class="ti ti-bandage"></i>${lesion.nota?lesion.nota+' <em>·</em> ':''}${_lesionRestante(lesion.mesLesion,lesion.meses)}</div>`:''}
       ${_sancBadge(j.nom)?`<div class="jf-badges">${_sancBadge(j.nom)}</div>`:''}
       ${_juvStatsBreakdownHTML(j.nom)}
-      ${(hist.length||_titulosGanados(j.nom).length)?`<div class="jf-tags">${_titulosHtml(j.nom)}${hist.map(h=>`<span class="jf-h" style="color:${h.color};background:${h.color}22">${h.label}</span>`).join('')}</div>`:''}
+      ${(hist.length||_titulosGanados(j.nom).length||_premiosInd(j.nom).length)?`<div class="jf-tags">${_titulosHtml(j.nom)}${hist.map(h=>`<span class="jf-h" style="color:${h.color};background:${h.color}22">${h.label}</span>`).join('')}${_premiosHtml(j.nom)}</div>`:''}
     </div>
     <div class="jf-foot">
       <span class="jf-tools">
@@ -47185,7 +47193,7 @@ function _juvFichaCard(p, hist, off, extraIcon){
     ${_juvStatsBreakdownHTML(p.nom)}
     <div class="jf-tags">
       ${p.noCedido?`<span class="jf-ncl" title="${String(p.nota||'').replace(/"/g,'&quot;')}"><i class="ti ti-ban"></i>No cedido por su club</span>`:''}
-      ${_titulosHtml(p.nom)}
+      ${_titulosHtml(p.nom)}${_premiosHtml(p.nom)}
       ${hist.filter(h=>/^(Mayor|Local)$/i.test(h.label)).map(h=>`<span class="jf-h" style="color:${h.color};background:${h.color}22">${h.label}</span>`).join('')}
       ${(()=>{const jh=hist.filter(h=>!/^(Mayor|Local)$/i.test(h.label)); if(!jh.length) return ''; if(jh.length===1) return `<span class="jf-h" style="color:${jh[0].color};background:${jh[0].color}22">${jh[0].label}</span>`; return `<span class="jf-h jf-hj" onclick="event.stopPropagation();_juvHistInfo('${nomEnc}')" title="Ver procesos en juveniles">${jh.map(h=>`<i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${h.color};margin-right:3px"></i>`).join('')} Juveniles · ${jh.length} procesos</span>`;})()}
       <span class="jf-add" onclick="_juvHistEdit('${nomEnc}')" title="Agregar historial en otras selecciones juveniles">+ sel.</span>
