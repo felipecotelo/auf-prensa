@@ -4990,6 +4990,10 @@ window._navEvFoco=foco; setTimeout(foco,300); try{ new MutationObserver(function
 </div>
 
 <script>
+// Hora con la h pegada y sin «:00» en las horas en punto (Felipe, 14/12/2026): 10h, 9:30h, nunca 10:00h.
+function _hFmt(x){ const t=String(x==null?'':x).trim(); if(!t) return ''; const m=t.match(/^(\d{1,2})(?::(\d{2}))?\s*h?$/i); if(!m) return /h$/i.test(t)?_hTxt(t):t+'h'; return (m[2]&&m[2]!=='00')?m[1]+':'+m[2]+'h':String(parseInt(m[1],10))+'h'; }
+function _hTxt(s){ return String(s==null?'':s).replace(/(^|[^\d:])(\d{1,2}):00(\s*h)/g,(a,p,h,hh)=>p+parseInt(h,10)+hh); }
+window._hFmt=_hFmt; window._hTxt=_hTxt;
 // ═══════════════════════════════════════════════════════════════════════════
 // DATOS — Editá libremente este bloque para actualizar el contenido
 // ═══════════════════════════════════════════════════════════════════════════
@@ -9079,7 +9083,7 @@ function renderInicioHoySeleccion(dayOffset){
             const ebNom=(typeof _COMP_NOM!=='undefined'&&_COMP_NOM[m.compId])||m.torneo||('Selección '+catLbl);
             const ebDet=(m.compId==='mundial-sub15-2026'&&(!m.fase||/clasific|grupo/i.test(m.fase)))?'Partido '+(_mundI.indexOf(m)+1)+' de la fase de grupos':(m.compId?String(m.fase||''):(m.torneo?'':'Amistoso'));
             const sede=[...new Set([m.lugar,m.paisSede].filter(Boolean))].join(', ')||({'mundial-sub15-2026':'Bakú, Azerbaiyán'}[m.compId]||'');
-            partidosHoy.push({compId:m.compId||'', txt:`${catLbl} vs. ${m.rival}${m.hora?' · '+m.hora+'h':''}`, cat:catLbl, ck:cat, rival:m.rival, hora:m.hora||'', eb:{nom:ebNom,det:ebDet}, sede, onclick:`showSection('juveniles')`});
+            partidosHoy.push({compId:m.compId||'', txt:`${catLbl} vs. ${m.rival}${m.hora?' · '+_hFmt(m.hora):''}`, cat:catLbl, ck:cat, rival:m.rival, hora:m.hora||'', eb:{nom:ebNom,det:ebDet}, sede, onclick:`showSection('juveniles')`});
           }
         });
       }
@@ -9088,7 +9092,7 @@ function renderInicioHoySeleccion(dayOffset){
       [typeof FIFASEP26!=='undefined'?FIFASEP26:null, typeof FIFANOV26!=='undefined'?FIFANOV26:null, typeof FIFAMAR27!=='undefined'?FIFAMAR27:null].filter(Boolean).forEach(EV=>{
         (EV.partidosData||[]).forEach(p=>{
           if((p.fecha||'').slice(0,10)===isoHoy){
-            partidosHoy.push({txt:`Mayor vs. ${p.rival}${p.rivalBandera?' '+p.rivalBandera:''}${p.hora?' · '+p.hora+'h (UY)':''}`, cat:'Mayor', ck:'mayor', rival:p.rival, hora:p.hora||'', eb:{nom:'Selección Mayor',det:(EV.label||'Fecha FIFA')+(p.var==='sin'?' · Sin VAR':p.var==='con'?' · Con VAR':'')}, sede:p.sede||'', onclick:`showSection('mayor')`});
+            partidosHoy.push({txt:`Mayor vs. ${p.rival}${p.rivalBandera?' '+p.rivalBandera:''}${p.hora?' · '+_hFmt(p.hora)+' (UY)':''}`, cat:'Mayor', ck:'mayor', rival:p.rival, hora:p.hora||'', eb:{nom:'Selección Mayor',det:(EV.label||'Fecha FIFA')+(p.var==='sin'?' · Sin VAR':p.var==='con'?' · Con VAR':'')}, sede:p.sede||'', onclick:`showSection('mayor')`});
           }
         });
       });
@@ -9116,7 +9120,7 @@ function renderInicioHoySeleccion(dayOffset){
     try{
       const _cd=[...(typeof FIFASEP26_CAL_DAYS!=='undefined'?FIFASEP26_CAL_DAYS:[]),...(typeof FIFANOV26_CAL_DAYS!=='undefined'?FIFANOV26_CAL_DAYS:[]),...(typeof FIFAMAR27_CAL_DAYS!=='undefined'?FIFAMAR27_CAL_DAYS:[])].find(d=>d.date===isoHoy);
       const _off=(_cd&&_cd.eventos)?_cd.eventos.length:0, _evS=(typeof getEvStatus==='function')?getEvStatus():{};
-      const _fh=h=>{ const t=String(h==null?'':h).trim(); if(!t||/^(tbd\*?|am|ht)$/i.test(t)) return ''; return /^\d{1,2}(:\d{2})?$/.test(t)?t+'h':t; };
+      const _fh=h=>{ const t=String(h==null?'':h).trim(); if(!t||/^(tbd\*?|am|ht)$/i.test(t)) return ''; return /^\d{1,2}(:\d{2})?$/.test(t)?_hFmt(t):_hTxt(t); };
       const _lista=(getDayActs()[isoHoy]||[]).map((e,i)=>{ const st=_evS[isoHoy+'_'+(_off+i)]||''; if(st==='no'||!e||!e.txt) return null; const h0=getCalTime(isoHoy,_off+i,e.h); return {e,h0,hh:_fh(h0),done:st==='done',txt:getEvTxt(isoHoy,_off+i,e.txt)}; }).filter(Boolean)
         .sort((a,b)=>parseEvTime(String(a.h0||''))-parseEvTime(String(b.h0||'')));
       if(_lista.length){
@@ -9194,7 +9198,7 @@ function renderInicioHoySeleccion(dayOffset){
       const parts=String(c.txt||'').split('|').map(x=>x.trim()), cat=parts.length>1?parts[0]:'', act=parts.length>1?parts.slice(1).join(' | '):parts[0];
       const ic=/entren/i.test(act)?'ti-run':/viaje|vuelta/i.test(act)?'ti-plane':/concentr/i.test(act)?'ti-home':'ti-ball-football';
       const h1=_hh(c.hora), h2=_hh(c.fin);
-      const hr=h1?(h2?`${h1} – ${h2}h`:`${h1}h`):'';
+      const hr=h1?(h2?`${_hFmt(h1).slice(0,-1)} – ${_hFmt(h2)}`:_hFmt(h1)):'';
       const ck=_catDeLabel(cat), mic=(/entren/i.test(act)&&_micro[ck])?` <small>· ${_micro[ck]}</small>`:'';
       // Si ese día hay cobertura fotográfica anotada para la categoría (Cobertura fotográfica semanal), se marca
       let cov='';
@@ -9211,9 +9215,9 @@ function renderInicioHoySeleccion(dayOffset){
     const _horasP=raw=>{
       const t=String(raw||''); const re=/(\d{1,2}:\d{2})\s*h?\s*\(([A-Za-z]{2,4})\)/g; const hs=[]; let q;
       while((q=re.exec(t))) hs.push({h:q[1],z:q[2].toUpperCase()});
-      if(!hs.length){ const m1=t.match(/(\d{1,2}:\d{2})/); return m1?{main:m1[1]+'h',extra:''}:{main:'',extra:''}; }
+      if(!hs.length){ const m1=t.match(/(\d{1,2}:\d{2})/); return m1?{main:_hFmt(m1[1]),extra:''}:{main:'',extra:''}; }
       const uy=hs.find(x=>x.z==='UY')||hs[0];
-      return {main:uy.h+'h', extra:hs.filter(x=>x!==uy).map(x=>x.h+'h '+x.z).join(' · ')};
+      return {main:_hFmt(uy.h), extra:hs.filter(x=>x!==uy).map(x=>_hFmt(x.h)+' '+x.z).join(' · ')};
     };
     // Siempre en orden de horario, mezclando Selección y reservados (Felipe, 11/12/2026); como en el dock «Partidos de hoy», el que está en juego va primero
     try{
@@ -9230,7 +9234,7 @@ function renderInicioHoySeleccion(dayOffset){
       if(p.res){ const m=p.m; return `<div class="ih-match" style="--cat:#22D3EE;cursor:pointer;flex-wrap:wrap" onclick="_resDetalle('${m.id}')" title="Ver el detalle del partido">
         <span class="ih-esc" style="display:inline-flex;align-items:center;gap:5px;width:auto;height:auto;border:none;background:none;border-radius:0">${_resFotmobLogo(m.homeId,30)}<small style="font-size:9px;font-weight:700;letter-spacing:.08em;color:rgba(239,243,248,.5);text-transform:lowercase">vs</small>${_resFotmobLogo(m.awayId,30)}</span>
         <span class="ih-mt"><i class="ih-eb">${m.liga||'Reservados'}<em>|</em><u>Reservados en juego</u></i><b>${m.home} vs. ${m.away}</b></span>
-        <span class="ih-hr">${m.estado==='susp'?`<b style="font-size:13px;color:#F59E0B;letter-spacing:.06em;text-transform:uppercase">Aplazado</b>`:`<b>${p.hora}</b><span>Hora de Uruguay</span>`}</span>
+        <span class="ih-hr">${m.estado==='susp'?`<b style="font-size:13px;color:#F59E0B;letter-spacing:.06em;text-transform:uppercase">Aplazado</b>`:`<b>${_hTxt(p.hora)}</b><span>Hora de Uruguay</span>`}</span>
         <div style="flex-basis:100%">${_resChipsHtml(m)}</div></div>`; }
       if(!p.rival) return `<div onclick="${p.onclick||''}" style="display:flex;align-items:center;gap:8px;padding:5px 0;${p.onclick?'cursor:pointer':''}"><i class="ti ti-ball-football" style="font-size:16px;flex-shrink:0;width:18px;text-align:center;color:${isMob?'rgba(239,243,248,.5)':'#64748B'}"></i><span style="font-size:${isMob?'12.5px':'12px'};font-weight:700;color:${rowColor}">${p.txt}</span></div>`;
       const hh=_horasP(p.hora);
@@ -10822,7 +10826,7 @@ function _recPartidosDerivados(){
           const HH=_tm?String(parseInt(_tm[1],10)).padStart(2,'0')+':'+_tm[2]:'12:00';
           const T=new Date(D+'T'+HH+':00');
           const en=min=>{ const d=new Date(T.getTime()+min*60000); return {vence:d.toLocaleDateString('en-CA'),hora:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}; };
-          const fD=D.split('-').reverse().join('/')+' · '+HH+'h';
+          const fD=D.split('-').reverse().join('/')+' · '+_hFmt(HH);
           const resultadoCargado=m.gLocal!=null&&m.gRival!=null&&Array.isArray(m.subs)&&m.subs.length>0;
           const pasos=[
             ['tv1',-1440,'Conseguir la alineación de '+lbl+' (AUFtv)','Partido '+fD+' · suele salir la noche anterior',nStart>=nMax,true],
@@ -11044,7 +11048,7 @@ function _recExtraDerivados(){
           const _hhmm=m=>{ m=Math.min(m,23*60+59); return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'); };
           const hPub=_fin!=null?_hhmm(_fin+60):'23:00', hLink=_fin!=null?_hhmm(_fin+120):'23:00', _ini=hm?(+hm[1])+':'+hm[2]:'';
           const _pv=i<0?rc.publicado:(rc.publicadoExtra||[])[i], pubOk=!!_pv&&!(String(_pv)>TODAY), linkOk=i<0?!!rc.link:!!(rc.linkExtra||[])[i];
-          out.push({id:`covpub|${cat.key}|${D}`,titulo:`Publicar las fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)}${_ini?` · entrenamiento a las ${_ini}h`:''}`,vence:D,hora:hPub,sinHora:_fin==null,etiqueta:cat.label,orden:1,hecho:pubOk,hechoEn:pubOk?new Date().toISOString():null});
+          out.push({id:`covpub|${cat.key}|${D}`,titulo:`Publicar las fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)}${_ini?` · entrenamiento a las ${_hFmt(_ini)}`:''}`,vence:D,hora:hPub,sinHora:_fin==null,etiqueta:cat.label,orden:1,hecho:pubOk,hechoEn:pubOk?new Date().toISOString():null});
           if(pubOk||linkOk) out.push({id:`covlink|${cat.key}|${D}`,titulo:`Enviar a plantel y staff el link de fotos del entrenamiento ${String(cat.label).replace(/^Sub-/,'sub-')}`,detalle:`Cobertura del ${_covDia(D)} · después de publicar`,vence:D,hora:hLink,sinHora:_fin==null,etiqueta:cat.label,orden:2,hecho:linkOk,hechoEn:linkOk?new Date().toISOString():null});
         });
       });
@@ -11082,7 +11086,7 @@ function _recLlegadasDerivados(){
       let d=new Date(T.getTime()-24*3600*1000), h=d.getHours()+d.getMinutes()/60, vence=d.toLocaleDateString('en-CA'), hora=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
       if(h<9){ hora='09:00'; } else if(h>19){ const dn=new Date(d.getTime()); dn.setDate(dn.getDate()+1); vence=dn.toLocaleDateString('en-CA'); hora='09:00'; }
       const id='escr|'+e.nom+'|'+e.date, mn=manual[id]||{}, dd=new Date(e.date+'T12:00:00'), otros=e.mates.filter(n=>n!==e.nom);
-      out.push({id,titulo:'Escribirle a '+e.nom+(mn.no?' · cancelado':''),detalle:e.que+' el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+' a las '+e.hora+'h\u00A0·\u00A024h\u00A0antes'+(otros.length?' · vuelo con '+otros.join(', '):''),vence,hora,etiqueta:'Mayor',secuencial:true,grupo:'esc|'+e.nom+'|'+e.date,orden:1,
+      out.push({id,titulo:'Escribirle a '+e.nom+(mn.no?' · cancelado':''),detalle:e.que+' el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+' a las '+_hFmt(e.hora)+'\u00A0·\u00A024h\u00A0antes'+(otros.length?' · vuelo con '+otros.join(', '):''),vence,hora,etiqueta:'Mayor',secuencial:true,grupo:'esc|'+e.nom+'|'+e.date,orden:1,
         hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
     });
     // Felipe (09/11/2026): atado al «Escribirle a», si de un jugador que llega no está cargada su presentación en el Complejo,
@@ -11101,7 +11105,7 @@ function _recLlegadasDerivados(){
       if(h<9){ hora='09:00'; } else if(h>19){ const dn=new Date(d.getTime()); dn.setDate(dn.getDate()+1); vence=dn.toLocaleDateString('en-CA'); hora='09:00'; }
       if(vence<TODAY){ vence=TODAY; hora='09:00'; } // ya aterrizó (o falta menos de 24h): se pide hoy, sin marcarlo «vencido ayer»
       const id='chkc|'+e.nom+'|'+e.date, mn=manual[id]||{}, dl=new Date(e.date+'T12:00:00');
-      out.push({id,titulo:'Chequear con '+e.nom+(dp.toLocaleDateString('en-CA')<TODAY?' a qué hora se presentó el ':' a qué hora se presenta el ')+DOW[dp.getDay()]+' '+dp.getDate()+'/'+(dp.getMonth()+1)+' en el Complejo'+(mn.no?' · cancelado':''),detalle:(T<ahora?'Aterrizó':'Aterriza')+' en Uruguay el '+DOW[dl.getDay()]+' '+dl.getDate()+'/'+(dl.getMonth()+1)+' a las '+e.hora+'h · todavía sin presentación cargada',vence,hora,etiqueta:'Mayor',secuencial:true,grupo:'esc|'+e.nom+'|'+e.date,orden:2,hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
+      out.push({id,titulo:'Chequear con '+e.nom+(dp.toLocaleDateString('en-CA')<TODAY?' a qué hora se presentó el ':' a qué hora se presenta el ')+DOW[dp.getDay()]+' '+dp.getDate()+'/'+(dp.getMonth()+1)+' en el Complejo'+(mn.no?' · cancelado':''),detalle:(T<ahora?'Aterrizó':'Aterriza')+' en Uruguay el '+DOW[dl.getDay()]+' '+dl.getDate()+'/'+(dl.getMonth()+1)+' a las '+_hFmt(e.hora)+' · todavía sin presentación cargada',vence,hora,etiqueta:'Mayor',secuencial:true,grupo:'esc|'+e.nom+'|'+e.date,orden:2,hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
     });
   }catch(e){ console.warn('recordatorios de llegadas:',e); }
   return out;
@@ -11125,7 +11129,7 @@ function _recCoberturaLlegadaDerivados(){
     eventos.forEach(e=>{
       if(e.date<TODAY) return;
       const id='cubl|'+e.nom+'|'+e.date, mn=manual[id]||{}, dd=new Date(e.date+'T12:00:00');
-      const grupo='cubl|'+e.nom+'|'+e.date, det=e.que+' el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+(e.hora?' a las '+e.hora+'h':'')+(e.estimada?' (hora estimada)':'');
+      const grupo='cubl|'+e.nom+'|'+e.date, det=e.que+' el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+(e.hora?' a las '+_hFmt(e.hora):'')+(e.estimada?' (hora estimada)':'');
       out.push({id,titulo:'Cubrir llegada de '+e.nom+(mn.no?' · no se cubrió':''),detalle:det,vence:e.date,hora:e.hora,sinHora:!e.hora,etiqueta:'Mayor',secuencial:true,grupo,orden:1,
         hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
       if(mn.hecho&&!mn.no){
@@ -11192,7 +11196,7 @@ function _recFotosJuvDerivados(){
       const hm=String(c.fecha).match(/(\d{1,2}):(\d{2})\s*h/i), hora=hm?hm[1].padStart(2,'0')+':'+hm[2]:'';
       const lista=sin.length>4?sin.slice(0,4).concat(['otros '+(sin.length-4)]):sin, nom=lista.length>1?lista.slice(0,-1).join(', ')+' y '+lista[lista.length-1]:lista[0];
       const id='fjuv|'+cat+'|'+date, mn=manual[id]||{}, dd=new Date(date+'T12:00:00');
-      out.push({id,titulo:label+': sacar fotos individuales a '+nom,detalle:'Arranca el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+(hora?' a las '+hora+'h':'')+' · faltan '+sin.length,vence:date,hora,sinHora:!hora,etiqueta:label,hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
+      out.push({id,titulo:label+': sacar fotos individuales a '+nom,detalle:'Arranca el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+(hora?' a las '+_hFmt(hora):'')+' · faltan '+sin.length,vence:date,hora,sinHora:!hora,etiqueta:label,hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
     });
   }catch(e){ console.warn('recordatorios de fotos juveniles:',e); }
   return out;
@@ -11278,7 +11282,7 @@ function _recAtencionesDerivados(){
         if(D<_recSumarDias(TODAY,-3)||D>_recSumarDias(TODAY,7)) return;
         const hm=String(a.hora||a.horaAsignada||'').match(/(\d{1,2}):(\d{2})/), base=hm?parseInt(hm[1],10)*60+parseInt(hm[2],10):null;
         const quien=a.protagonistaLabel||a.quien||((vw.personLabel&&!/,/.test(vw.personLabel))?vw.personLabel:''), prog=(a.programa||'Atención')+(a.medio?' ('+a.medio+')':'');
-        const det=`${_covDia(D)}${hm?' · '+hm[1].padStart(2,'0')+':'+hm[2]+'h':' · hora por confirmar'}${quien?' · '+quien:''}`;
+        const det=`${_covDia(D)}${hm?' · '+_hFmt(hm[1].padStart(2,'0')+':'+hm[2]):' · hora por confirmar'}${quien?' · '+quien:''}`;
         if(est!=='realizada'){
           const id=`aten-pre|${vw.id}|${i}`, mn=manual[id]||{};
           out.push({id,titulo:`Atención de prensa: ${prog}${quien?' con '+quien:''}`,detalle:det,vence:D,hora:base!=null?hhmm(Math.max(6*60,base-150)):'09:00',etiqueta:'Prensa',hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
@@ -11333,7 +11337,7 @@ function _recAuftvDerivados(){
       if(!a||a.tipo!=='auftv'||a.descartado) return;
       const D=String(a.fecha||'').slice(0,10); if(!/^\d{4}-\d{2}-\d{2}$/.test(D)||D<TODAY) return;
       const hm=String(a.hora||'').match(/^(\d{1,2})(?::(\d{2}))?/), hora=hm?hm[1].padStart(2,'0')+':'+(hm[2]||'00'):'';
-      const dd=new Date(D+'T12:00:00'), det='Nota para AUFtv el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+(hora?' a las '+hora+'h':'');
+      const dd=new Date(D+'T12:00:00'), det='Nota para AUFtv el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+(hora?' a las '+_hFmt(hora):'');
       String(a.quien||'').split(',').map(x=>x.trim()).filter(n=>n&&!/a definir/i.test(n)).forEach((nom,i)=>{
         [['aftp','Preparar nota a '+nom,1],['aftc','Coordinar con '+nom+' la nota',2]].forEach(([k,t,o])=>{
           const id=k+'|'+a.id+'|'+i, mn=manual[id]||{};
@@ -11451,7 +11455,7 @@ function _recMd1Derivados(){
         const dt=new Date(D+'T12:00:00'), cuando=`${DIA[dt.getDay()]} ${D.slice(8,10)}/${D.slice(5,7)}`;
         const hm=String(m.hora||'').match(/(\d{1,2}):(\d{2})\s*h?\s*\(UY\)/i)||String(m.hora||'').match(/^\s*(\d{1,2}):(\d{2})/);
         const comp=(typeof _COMP_NOM!=='undefined'&&_COMP_NOM[m.compId])||'';
-        const det=`El partido es ${hm?hm[1]+':'+hm[2]+'h':'a confirmar'}${comp?' · '+comp:''}${m.fase?' · '+_ebDet(m.fase):''}`;
+        const det=`El partido es ${hm?_hFmt(hm[1]+':'+hm[2]):'a confirmar'}${comp?' · '+comp:''}${m.fase?' · '+_ebDet(m.fase):''}`;
         const grupo='md1|'+cat+'|'+m.id, w=_recMasMin(_recSumarDias(D,-1),'18:00',30);
         // El título dice qué día es el partido (Felipe, 24/11/2026) SOLO en los avisos con más de 1 día de anticipación («…vs. Francia del miércoles»); si falta más de una semana, con la fecha.
         const _dsem=Math.round((dt-new Date(TODAY+'T12:00:00'))/86400000), delDia=' del '+DIA[dt.getDay()]+(_dsem>6?' '+D.slice(8,10)+'/'+D.slice(5,7):'');
@@ -11460,7 +11464,7 @@ function _recMd1Derivados(){
         [['md1-sel',`Elegir jugadores para el MD-1 de la ${catMin} vs. ${m.rival}${delDia}`,_recSumarDias(D,-3),'10:00',1,det,selMd1],
          ['md1-pedir',`Mandar a diseñar MD-1 de la ${catMin} vs. ${m.rival}${delDia}`,_recSumarDias(D,-2),'10:00',2,det],
          ['md1-pub',`Publicar MD-1 de la ${catMin} vs. ${m.rival}`,_recSumarDias(D,-1),'18:00',3,det],
-         ['md1-tw',`Enviar por Whatsapp el link del tuit del MD-1 vs. ${m.rival}`,w.vence,w.hora,4,`Partido del ${cuando}${hm?' · '+hm[1]+':'+hm[2]+'h':''}`]
+         ['md1-tw',`Enviar por Whatsapp el link del tuit del MD-1 vs. ${m.rival}`,w.vence,w.hora,4,`Partido del ${cuando}${hm?' · '+_hFmt(hm[1]+':'+hm[2]):''}`]
         ].forEach(([pre,titulo,vence,hora,orden,detalle,auto])=>{
           const id=`${pre}|${m.id}`, mn=manual[id]||{}, hecho=!!mn.hecho||!!auto;
           out.push({id,titulo,detalle,vence,hora,etiqueta:cat,secuencial:true,grupo,orden,derivado:true,hecho,hechoEn:hecho?(mn.hechoEn||new Date().toISOString()):null});
@@ -11468,7 +11472,7 @@ function _recMd1Derivados(){
         // La alineación (Felipe, 19/11/2026): cadena de 5 pasos, cada uno se habilita al dar por hecho el anterior (los partidos que van por AUFtv tienen su propio circuito):
         //  1) Conseguir alineación (día antes)  2) Elegir jugador para el diseño de alineación  3) Mandar a diseñar y cargar en la app la alineación  4) Publicar alineación (1:30h antes del partido)  5) Enviar a prensa el tuit con la formación
         if(!m.auftv){
-          const gA='ali|'+cat+'|'+m.id, dA='Partido del '+cuando+(hm?' · '+hm[1]+':'+hm[2]+'h':''), dPrev=_recSumarDias(D,-1);
+          const gA='ali|'+cat+'|'+m.id, dA='Partido del '+cuando+(hm?' · '+_hFmt(hm[1]+':'+hm[2]):''), dPrev=_recSumarDias(D,-1);
           const nStart=Object.values((m.lineup||{}).starters||{}).filter(Boolean).length, nMax=11;
           let selDis=false, linkDis=false; try{ const e=((stor.get('auf4_juv_diseno',{})||{})[m.compId]||{})[String(m.id)]||{}; selDis=(e.ali||[]).length>0; linkDis=!!String(e.l3||'').trim(); }catch(_){}
           const pasos=[['alin','Conseguir alineación vs. '+m.rival,dPrev,'10:00',1,nStart>=nMax],
@@ -12017,7 +12021,7 @@ function _recTick(r,hecho,oscuro){
 function _recEtiqueta(r){
   const d=_recDue(r), hoy0=new Date(); hoy0.setHours(0,0,0,0);
   const dias=Math.round((new Date(d.getFullYear(),d.getMonth(),d.getDate())-hoy0)/86400000);
-  const hh=(r.hora||'09:00')+'h'; // hora con la h pegada (19:00h)
+  const hh=_hFmt(r.hora||'09:00'); // hora con la h pegada (19h, 19:30h)
   if(r.sinHora){ // sin horario (depende de otro área): solo el día; si es importante va en rojo
     const rojo=_recNivel(r)==='rojo';
     if(dias<0) return {t:`vencido ${-dias===1?'ayer':'hace '+(-dias)+' días'}`,c:rojo?'#DC2626':'#D97706',bg:rojo?'#FEE2E2':'#FEF3C7'};
@@ -16391,14 +16395,14 @@ const FIFASEP26 = {
   itinerario: [
     'Avanzada: Núñez + Cauteruccio viajan el 16/9, llegando el 18/9',
     'Los jugadores viajan directo a destino (excepto los del fútbol uruguayo, que se suman a la delegación en Montevideo)',
-    'Vuelo de ida — LATAM (LA) 8117: 17/9 12:00h Montevideo (MVD) → 14:40h San Pablo (GRU)',
+    'Vuelo de ida — LATAM (LA) 8117: 17/9 12h Montevideo (MVD) → 14:40h San Pablo (GRU)',
     'Vuelo de ida — Qatar Airways (QR) 780: 17/9 20:30h San Pablo (GRU) → 18/9 16:45h Doha (DOH)',
     'Vuelo de ida — Qatar Airways (QR) 808: 18/9 20:35h Doha (DOH) → 19/9 12:55h Tokio (NRT)',
     'Arribo delegación a Tokio (22 personas): tren aeropuerto → Estación Tokio o Ueno (45 min) + tren Shinkansen Tokio/Ueno → Sendai (90 min)',
     'Hotel en Japón: The Westin Sendai — 1-9-1 Ichibancho, Aoba-ku, Sendai, Miyagi, Japón, 980-0811 · Tel +810227221270 · Centro de entrenamiento: por confirmar',
     'Vuelo chárter Sendai → Seúl: 25/9, 14:20h (Sendai) → 17:05h (Seúl)',
     'Hotel en Corea del Sur: Mayfield Seúl — 94 Banghwa-daero, Gangseo-gu, Seoul, Korea · Tel +0226609000 (mismo hotel que en la Fecha FIFA post Mundial de Catar, 2023) · Centro de entrenamiento: por confirmar',
-    'Vuelo chárter Seúl → Calcuta: 30/9, 15:00h (Seúl) → 17:00h (Calcuta)',
+    'Vuelo chárter Seúl → Calcuta: 30/9, 15h (Seúl) → 17h (Calcuta)',
     'Hotel en Calcuta: ITC Royal Bengal Calcuta — 1, JBS Haldane Ave, Calcuta, West Bengal 700046 · Tel +913344464646 · Centro de entrenamiento: por confirmar',
     'Vuelta — Qatar Airways (QR) 541: 7/10 03:40h Calcuta (CCU) → 06:40h Doha (DOH)',
     'Vuelta — Qatar Airways (QR) 773: 7/10 08:10h Doha (DOH) → 17:05h San Pablo (GRU)',
@@ -17591,7 +17595,7 @@ function renderFifaSepDisponibilidad(){
     const a0=group[0];
     const t=FIFASEP_DISP_TIPOS.find(x=>x.id===a0.tipo)||FIFASEP_DISP_TIPOS[FIFASEP_DISP_TIPOS.length-1];
     const fechaFmt=a0.fecha?_fmtDateCorta(a0.fecha):'';
-    const horaFmt=a0.origH&&a0.origTz&&a0.origTz!=='UY' ? `${a0.origH} ${a0.origTz} → ${a0.hora}h UY` : (a0.hora?a0.hora+'h':'');
+    const horaFmt=a0.origH&&a0.origTz&&a0.origTz!=='UY' ? `${a0.origH} ${a0.origTz} → ${_hFmt(a0.hora)} UY` : (a0.hora?_hFmt(a0.hora):'');
     const obligBadge=FIFASEP_AT_OBLIG.includes(a0.tipo)?`<span class="at-pill red">Obligatoria</span>`:'';
     if(group.length===1 && !a0.batchId){
       const a=a0;
@@ -18089,9 +18093,9 @@ function _fsapFmtHora(h,e){
   // Si se cargó en otro huso, se muestra el original al lado de la conversión
   // a UY — antes solo se veía la hora ya convertida y parecía "otro número".
   if(e?.origH && e?.origTz && e.origTz!=='UY'){
-    return `${e.origH} ${e.origTz} → ${h}h UY`;
+    return `${e.origH} ${e.origTz} → ${_hFmt(h)} UY`;
   }
-  return `${h}h (UY)`;
+  return `${_hFmt(h)} (UY)`;
 }
 // Mismo concepto que la línea multi-huso del Mundial ("06:15 MX · 07:15 Miami
 // · 08:15 Uruguay"), pero con los husos de esta gira — se calculan todos a
@@ -18963,7 +18967,7 @@ window._fifaFixturePro=function(EV,lsKey){
     const eq=(n,esU)=>`<div class="fx-eq${esU?' uy':''}"><span class="fx-esc">${_escudoSeleccion(n,40)}</span><b>${n}</b><i data-rkn="${n}" data-rkf="${played?String(p.fecha).slice(0,10):''}" title="Ranking FIFA al ${_RK.actualizado||''}">${_RK[n]?_RK[n]+'º del ranking FIFA':''}</i></div>`;
     const centro=played
       ?`<div class="fx-mid"><b style="color:${col}">${vis?gR+' - '+gU:gU+' - '+gR}</b><i>Final</i></div>`
-      :`<div class="fx-mid"><b>${p.horaLocal||p.hora||'—'}</b><i>${p.hora&&p.hora!=='—'?'Hora de Uruguay':'Hora por confirmar'}</i></div>`;
+      :`<div class="fx-mid"><b>${_hTxt(p.horaLocal||p.hora||'—')}</b><i>${p.hora&&p.hora!=='—'?'Hora de Uruguay':'Hora por confirmar'}</i></div>`;
     const u=eq('Uruguay',true), r=eq(p.rival,false);
     return `<div class="fx-card" style="--fxc:${col};cursor:pointer" role="button" title="Abrir en la Pizarra" onclick="window._fifaFixtureGoPizarra('${lsKey}',decodeURIComponent('${encodeURIComponent(p.rival)}'))">
       <div class="fx-top"><span class="fx-eb">${EV.label} · ${_DSEM[d.getDay()]} ${d.getDate()} ${_MESN[d.getMonth()]}</span>
@@ -19938,7 +19942,7 @@ function renderFifaNovDisponibilidad(){
     const t=FIFANOV_DISP_TIPOS.find(x=>x.id===a0.tipo)||FIFANOV_DISP_TIPOS[FIFANOV_DISP_TIPOS.length-1];
     const _key=_fnovAtKey(a0), _col=_fnovAtColor(_key);
     const fechaFmt=a0.fecha?_fmtDateCorta(a0.fecha):'';
-    const horaFmt=a0.origH&&a0.origTz&&a0.origTz!=='UY' ? `${a0.origH} ${a0.origTz} → ${a0.hora}h UY` : (a0.hora?a0.hora+'h':'');
+    const horaFmt=a0.origH&&a0.origTz&&a0.origTz!=='UY' ? `${a0.origH} ${a0.origTz} → ${_hFmt(a0.hora)} UY` : (a0.hora?_hFmt(a0.hora):'');
     const obligBadge=FIFANOV_AT_OBLIG.includes(a0.tipo)?`<span class="at-pill red">Obligatoria</span>`:'';
     if(group.length===1 && !a0.batchId){
       const a=a0;
@@ -20562,7 +20566,7 @@ function _crTxt(ini,fase){
   if(fase==='antes'){
     if(!ini.start) return ini.f===TODAY?'Es hoy · hora por confirmar':'Todavía no se jugó';
     const dia=ini.f===TODAY?'Hoy':(ini.f===new Date(Date.now()+86400000).toLocaleDateString('en-CA',{timeZone:'America/Montevideo'})?'Mañana':ini.f.slice(8,10)+'/'+ini.f.slice(5,7));
-    return `${dia} ${ini.hora}h · faltan ${_crDur(ini.start-now)}`;
+    return `${dia} ${_hFmt(ini.hora)} · faltan ${_crDur(ini.start-now)}`;
   }
   if(fase==='vivo'){ const mn=Math.max(1,Math.round((now-ini.start)/60000)); return `En juego · van unos ${Math.min(mn,95)} min desde el pitazo`; }
   return '';
@@ -20799,7 +20803,7 @@ function _fnovPresentacionesDirecto(f,on){
     if(!(typeof FIFANOV26_CAL_DAYS!=='undefined'&&FIFANOV26_CAL_DAYS.some(x=>x.date===cu.date))) return;
     const acts=getDayActs(), list=acts[cu.date]||[]; let n=0;
     f.players.forEach(p=>{ if(_fnovPresentaActDe(p.nom)) return; list.push({txt:'Se presenta a entrenar '+p.nom,h:cu.hora,estimada:true,hEst:cu.hora}); n++; });
-    if(n){ acts[cu.date]=list; stor.set(KDayActs,acts); try{ toast('Llegada al Complejo cargada ('+cu.hora+'h, estimada)'); }catch(_){} }
+    if(n){ acts[cu.date]=list; stor.set(KDayActs,acts); try{ toast('Llegada al Complejo cargada ('+_hFmt(cu.hora)+', estimada)'); }catch(_){} }
   } else {
     const noms=new Set(f.players.map(p=>p.nom)), acts=getDayActs(), idxs=[];
     (acts[cu.date]||[]).forEach((a,i)=>{ const m=a&&String(a.txt||'').match(/^Se presenta a entrenar (.+)$/); if(m&&noms.has(m[1].trim())&&_fnovHoraEstimada(cu.date,i,a)) idxs.push(i); });
@@ -20946,9 +20950,9 @@ function _fnovFmtHora(h,e){
   // Si se cargó en otro huso, se muestra el original al lado de la conversión
   // a UY — antes solo se veía la hora ya convertida y parecía "otro número".
   if(e?.origH && e?.origTz && e.origTz!=='UY'){
-    return `${e.origH} ${e.origTz} → ${h}h UY`;
+    return `${e.origH} ${e.origTz} → ${_hFmt(h)} UY`;
   }
-  return `${h}h (UY)`;
+  return `${_hFmt(h)} (UY)`;
 }
 // Mismo concepto que la línea multi-huso del Mundial ("06:15 MX · 07:15 Miami
 // · 08:15 Uruguay"), pero con los husos de esta gira — se calculan todos a
@@ -21711,7 +21715,7 @@ window._fifaInfoPro=function(tKey){
   const _llg=stor.get(esMar?'auf4_fifamar_llegado':'auf4_fifanov_llegado',{}), _prs=stor.get(esMar?'auf4_fifamar_presentado':'auf4_fifanov_presentado',{}), _enUy=_finNoms.filter(n=>_llg[n]||_prs[n]).length;
   const _enUyHtml=esNM&&_finN?_wide('ti-plane-arrival','#22D3EE','Ya en Uruguay',_enUy+' <small>de '+_finN+'</small>',_enUy>=_finN?'Plantel completo':'Convocados que ya llegaron',_bar(_enUy,_finN,'#22D3EE')):'';
   const stats2=esNM?_listas+`<div class="ni-sec ni-grp"><div class="ni-h">Viajes y seguimiento</div><div class="ni-stats">`
-    +_viajes.map(v=>stat(/maldonado/i.test(v.dest)?'ti-route':'ti-plane-departure','#38BDF8','Viaje a '+v.dest,_fdia(v.date),v.hora?'<span style="color:#86EFAC">'+v.hora+'h</span>':'<span style="color:#FCD34D">Horario por confirmar</span>')).join('')
+    +_viajes.map(v=>stat(/maldonado/i.test(v.dest)?'ti-route':'ti-plane-departure','#38BDF8','Viaje a '+v.dest,_fdia(v.date),v.hora?'<span style="color:#86EFAC">'+_hFmt(v.hora)+'</span>':'<span style="color:#FCD34D">Horario por confirmar</span>')).join('')
     +_enUyHtml
     +_cumHtml
     +`</div></div>`:'';
@@ -21732,7 +21736,7 @@ window._fifaInfoPro=function(tKey){
     if(!jug){
       const st=_fifaNovEstado(x);
       return `<div class="fx-card ni-fx" style="--fxc:#38BDF8"><div class="fx-top"><span class="fx-eb">${EV.label} · ${_fxd}</span><span class="fx-st" style="color:${st[1]};border-color:${st[1]}66">${st[0]}</span></div>
-        <div class="fx-body">${vis?_eR:_eU}<div class="fx-mid"><b>${x.horaLocal||x.hora||'—'}</b><i>${x.hora&&x.hora!=='—'?'Hora de Uruguay':'Hora por confirmar'}</i></div>${vis?_eU:_eR}</div>${_foot()}</div>`;
+        <div class="fx-body">${vis?_eR:_eU}<div class="fx-mid"><b>${_hTxt(x.horaLocal||x.hora||'—')}</b><i>${x.hora&&x.hora!=='—'?'Hora de Uruguay':'Hora por confirmar'}</i></div>${vis?_eU:_eR}</div>${_foot()}</div>`;
     }
     const gl=+lm.gLocal, gr=+lm.gRival, rc=gl>gr?'#86EFAC':gl<gr?'#FCA5A5':'#FCD34D';
     const gols=((lm.golMins&&lm.golMins.length)?lm.golMins:Object.entries(lm.goles||{}).flatMap(([n,c])=>Array(+c||0).fill({nom:n,min:''}))).slice().sort((a,b)=>(+a.min||0)-(+b.min||0));
@@ -22872,7 +22876,7 @@ function renderFifaMarDisponibilidad(){
     const t=FIFAMAR_DISP_TIPOS.find(x=>x.id===a0.tipo)||FIFAMAR_DISP_TIPOS[FIFAMAR_DISP_TIPOS.length-1];
     const _key=_fmarAtKey(a0), _col=_fmarAtColor(_key);
     const fechaFmt=a0.fecha?_fmtDateCorta(a0.fecha):'';
-    const horaFmt=a0.origH&&a0.origTz&&a0.origTz!=='UY' ? `${a0.origH} ${a0.origTz} → ${a0.hora}h UY` : (a0.hora?a0.hora+'h':'');
+    const horaFmt=a0.origH&&a0.origTz&&a0.origTz!=='UY' ? `${a0.origH} ${a0.origTz} → ${_hFmt(a0.hora)} UY` : (a0.hora?_hFmt(a0.hora):'');
     const obligBadge=FIFAMAR_AT_OBLIG.includes(a0.tipo)?`<span class="at-pill red">Obligatoria</span>`:'';
     if(group.length===1 && !a0.batchId){
       const a=a0;
@@ -23698,7 +23702,7 @@ function _fmarPresentacionesDirecto(f,on){
     if(!(typeof FIFAMAR27_CAL_DAYS!=='undefined'&&FIFAMAR27_CAL_DAYS.some(x=>x.date===cu.date))) return;
     const acts=getDayActs(), list=acts[cu.date]||[]; let n=0;
     f.players.forEach(p=>{ if(_fmarPresentaActDe(p.nom)) return; list.push({txt:'Se presenta a entrenar '+p.nom,h:cu.hora,estimada:true,hEst:cu.hora}); n++; });
-    if(n){ acts[cu.date]=list; stor.set(KDayActs,acts); try{ toast('Llegada al Complejo cargada ('+cu.hora+'h, estimada)'); }catch(_){} }
+    if(n){ acts[cu.date]=list; stor.set(KDayActs,acts); try{ toast('Llegada al Complejo cargada ('+_hFmt(cu.hora)+', estimada)'); }catch(_){} }
   } else {
     const noms=new Set(f.players.map(p=>p.nom)), acts=getDayActs(), idxs=[];
     (acts[cu.date]||[]).forEach((a,i)=>{ const m=a&&String(a.txt||'').match(/^Se presenta a entrenar (.+)$/); if(m&&noms.has(m[1].trim())&&_fmarHoraEstimada(cu.date,i,a)) idxs.push(i); });
@@ -23845,9 +23849,9 @@ function _fmarFmtHora(h,e){
   // Si se cargó en otro huso, se muestra el original al lado de la conversión
   // a UY — antes solo se veía la hora ya convertida y parecía "otro número".
   if(e?.origH && e?.origTz && e.origTz!=='UY'){
-    return `${e.origH} ${e.origTz} → ${h}h UY`;
+    return `${e.origH} ${e.origTz} → ${_hFmt(h)} UY`;
   }
-  return `${h}h (UY)`;
+  return `${_hFmt(h)} (UY)`;
 }
 // Mismo concepto que la línea multi-huso del Mundial ("06:15 MX · 07:15 Miami
 // · 08:15 Uruguay"), pero con los husos de esta gira — se calculan todos a
@@ -31794,14 +31798,14 @@ async function renderPizarra(matchId){
     return `<button type="button" onclick="renderPizarra('${m.id}')" class="pz-card${m.id===matchId?' on':''}">
       <span class="pz-d"><b>${dp[1]||''}</b><span>${(dp[2]||'').toUpperCase()}</span></span>
       <span class="pz-m"><b>${flagImg(m.codeR,18)} Uruguay vs. ${m.rival}</b><span>${inf.stadium||''}${inf.city?' · '+inf.city:''}</span></span>
-      <span class="pz-r"><em class="pz-tag v">${(m.group.split('·')[1]||'').trim()}</em><strong style="${rs?'color:'+rc:''}">${rs?rs.uru+' – '+rs.rival:(inf.timeLocal?inf.timeLocal+'h':'Por jugar')}</strong></span>
+      <span class="pz-r"><em class="pz-tag v">${(m.group.split('·')[1]||'').trim()}</em><strong style="${rs?'color:'+rc:''}">${rs?rs.uru+' – '+rs.rival:(inf.timeLocal?_hFmt(inf.timeLocal):'Por jugar')}</strong></span>
     </button>`;}).join('')}</div>`;
   // Titular del partido dentro de un marco
   const _headHtml=`<div class="pz-back pz-back-wc">
     <div class="pz-back-t">
       <i class="pz-bk-eb">Copa Mundial FIFA 2026<em>|</em><u>${rival?.group||'Grupo H'}</u></i>
       <b>Uruguay vs. ${rival?.rival||''}</b>
-      <div class="pz-bk-info"><span><i class="ti ti-calendar"></i>${_inf.date||''}</span><span><i class="ti ti-clock"></i>${_inf.timeLocal||''}h local · ${_inf.timeUY||''}h UYT</span><span><i class="ti ti-map-pin"></i>${_inf.stadium||''}${_inf.city?', '+_inf.city:''}</span></div>
+      <div class="pz-bk-info"><span><i class="ti ti-calendar"></i>${_inf.date||''}</span><span><i class="ti ti-clock"></i>${_hFmt(_inf.timeLocal||'')} local · ${_hFmt(_inf.timeUY||'')} UYT</span><span><i class="ti ti-map-pin"></i>${_inf.stadium||''}${_inf.city?', '+_inf.city:''}</span></div>
     </div>
     <div class="pz-bk-cd" id="piz-countdown-${matchId}"></div>
   </div>`;
@@ -34205,7 +34209,7 @@ const SELECCION_LOCAL = {
          {date:'2027-01-25', dow:'Lun', label:'25 ene', tipo:'tbd', lugar:'Por definir', eventos:[]},
          {date:'2027-01-26', dow:'Mar', label:'26 ene', tipo:'tbd', lugar:'Por definir', eventos:[]},
          {date:'2027-01-27', dow:'Mié', label:'27 ene', tipo:'tbd', lugar:'Por definir', eventos:[]},
-         {date:'2027-01-28', dow:'Jue', label:'28 ene', tipo:'partido', rival:'México', sede:'20:00h local · 23:00h UY', lugar:'Estadio Corregidora, Querétaro', eventos:[]},
+         {date:'2027-01-28', dow:'Jue', label:'28 ene', tipo:'partido', rival:'México', sede:'20h local · 23h UY', lugar:'Estadio Corregidora, Querétaro', eventos:[]},
          {date:'2027-01-29', dow:'Vie', label:'29 ene', tipo:'tbd', lugar:'Por definir', eventos:[]},
        ],
        prensa:[],        // {fecha, hora, txt:'Conferencia de prensa', quien:'DT', tipo:'prensa'|'mkt'}
@@ -34587,13 +34591,13 @@ function _renderLocalHome(){
     const iso = String(p.fechaISO||'').split('-');
     const wd = p.fechaISO?new Date(p.fechaISO+'T12:00:00').toLocaleDateString('es-UY',{weekday:'long'}).replace(/^\w/,c=>c.toUpperCase()):'';
     const h = (String(p.hora||'').match(/(\d{1,2}:\d{2})/)||[])[1];
-    const sub = [wd, h?h+'h':'', p.estadio?p.estadio+', '+p.ciudad:p.ciudad, p.nota?`<span style="color:#FCD34D">${p.nota.toLowerCase()}</span>`:''].filter(Boolean).join(' · ');
+    const sub = [wd, h?_hFmt(h):'', p.estadio?p.estadio+', '+p.ciudad:p.ciudad, p.nota?`<span style="color:#FCD34D">${p.nota.toLowerCase()}</span>`:''].filter(Boolean).join(' · ');
     const crest = typeof _escudoSeleccion==='function'?_escudoSeleccion(p.rival,30):'';
     return `${_venHdr(p.ventana)}<div class="jm-card" style="--cat:#22D3EE;cursor:${p.menu?'pointer':'default'}"${p.menu?` onclick="_localEvTab='calendario';_localOpenPartido('${p.id}')"`:''}>
       <span class="pz-d"><b>${iso[2]?parseInt(iso[2],10):''}</b><span>${iso[1]?_MESL[parseInt(iso[1],10)-1]:''} ${iso[0]||''}</span></span>
       <span class="jm-esc">${crest}</span>
       <span class="jm-mt"><b>Uruguay vs. <em>${p.rival}</em>${p.tipo?`<i class="jm-b">${p.tipo}</i>`:''}</b><span>${sub}</span></span>
-      ${h?`<span class="jm-sc"><b>${h}h</b><em>Por jugar</em></span>`:`<span class="jm-sc"><b style="color:rgba(239,243,248,.4)">–</b><em>Hora por confirmar</em></span>`}
+      ${h?`<span class="jm-sc"><b>${_hFmt(h)}</b><em>Por jugar</em></span>`:`<span class="jm-sc"><b style="color:rgba(239,243,248,.4)">–</b><em>Hora por confirmar</em></span>`}
       ${p.menu?'<i class="ti ti-chevron-right jm-ch"></i>':''}
     </div>`;
   }).join('');
@@ -34855,7 +34859,7 @@ function _renderLocalEvento(id){
   if(!LOCAL_EV_TABS.some(t=>t.id===_localEvTab)) _localEvTab='calendario';
   const AC='<span class="sh-tg gold">a confirmar</span>';
   const _fl=iso=>{ if(!iso) return ''; const d=new Date(iso+'T12:00:00'); const s=d.toLocaleDateString('es-UY',{weekday:'long',day:'numeric',month:'numeric',year:'numeric'}); return s.replace(/^\w/,c=>c.toUpperCase()); };
-  const _h=x=>{ const m=String(x||'').match(/(\d{1,2}:\d{2})/); return m?m[1]+'h':''; };
+  const _h=x=>{ const m=String(x||'').match(/(\d{1,2}:\d{2})/); return m?_hFmt(m[1]):''; };
   const vacio=(icon,tit,sub)=>`<div style="text-align:center;padding:48px 16px;color:var(--muted)">
       <i class="ti ${icon}" style="font-size:2.5rem;display:block;margin-bottom:10px;opacity:.3"></i>
       <div style="font-weight:700;margin-bottom:4px;color:var(--text)">${tit}</div>
@@ -39255,7 +39259,7 @@ const COPA_UC_2026 = {
     'Formato':'2 grupos de 4: los 2 primeros pasan a semifinales y los 3.º y 4.º juegan por el 5.º al 8.º puesto. Todos juegan al menos 5 partidos',
     'Partidos':'70 minutos (2 tiempos de 35, con 10 de descanso). En la fase final, penales si hay empate; solo la final tiene alargue de 2 × 10 minutos',
     'Cambios':'Hasta 7 por partido, en tres ventanas',
-    'Horarios de los partidos':'9:30h, 11:35h, 18:00h y 19:50h (hora de Chile, fixture oficial). La organización puede modificarlos',
+    'Horarios de los partidos':'9:30h, 11:35h, 18h y 19:50h (hora de Chile, fixture oficial). La organización puede modificarlos',
     'Inscripción':'Hasta 21 jugadores nacidos desde el 1/1/2010; las selecciones no pueden usar excepciones. La nómina no se modifica una vez que el equipo debuta',
     'Viaja Uruguay':'21 jugadores: 2 arqueros y 19 de campo, a elegir de la convocatoria del Microciclo 10 (30/11 al 4/12)',
     'Premios':'Campeón, vicecampeón y tercer lugar; mejor jugador, mejor arquero y máximo goleador; Juego Limpio',
@@ -39266,11 +39270,11 @@ const COPA_UC_2026 = {
   },
   itinerario:[
     'Lunes 30/11: la nómina digital se envía a la organización',
-    'Martes 8/12: habilitación de jugadores (10:00 a 18:00h) y reunión técnica con los jefes de delegación',
+    'Martes 8/12: habilitación de jugadores (10 a 18h) y reunión técnica con los jefes de delegación',
     'Miércoles 9/12: inauguración 19:30h en el Claro Arena; arranca la fase de grupos',
     'Uruguay en el Grupo A: miércoles 9/12 9:30h vs. Racing Club · jueves 10/12 19:50h vs. Universidad Católica · viernes 11/12 19:50h vs. Japón',
-    'Sábado 12/12: cruces por el 5.º al 8.º (9:30h y 11:35h) y semifinales (18:00h y 19:50h)',
-    'Domingo 13/12: 7.º/8.º 9:30h, 5.º/6.º 11:35h, 3.º/4.º 18:00h y final 19:50h; premiación',
+    'Sábado 12/12: cruces por el 5.º al 8.º (9:30h y 11:35h) y semifinales (18h y 19:50h)',
+    'Domingo 13/12: 7.º/8.º 9:30h, 5.º/6.º 11:35h, 3.º/4.º 18h y final 19:50h; premiación',
     'Martes 15/12: vuelta, llegan a Montevideo a las 11h',
   ],
   ct:[
@@ -43575,7 +43579,7 @@ function _mun15Html(d){
     return {h:nm(m.Home),a:nm(m.Away),d:m.Date,fin,html:_gtChipHtml({h:nm(m.Home),a:nm(m.Away),uy,fin,live,gh:m.HomeTeamScore,ga:m.AwayTeamScore,hora:fmtT(m.Date),dia:(()=>{ try{ return new Date(m.Date).toLocaleDateString('es-UY',{weekday:'short',day:'numeric',month:'short',timeZone:'America/Montevideo'}).replace(/\./g,''); }catch(_){ return ''; } })(),min:lv&&lv.min})};
   }));
   const hora=d.ts?new Date(d.ts).toLocaleTimeString('es-UY',{hour:'2-digit',minute:'2-digit',hour12:false}):'';
-  return `<div class="gt-card"><div class="gt-top"><span class="gt-eb">${_mundCfg().label}<em>|</em><u>${_mundCfg().fase}</u></span><span class="gt-upd">FIFA · actualizado ${hora}h</span></div>
+  return `<div class="gt-card"><div class="gt-top"><span class="gt-eb">${_mundCfg().label}<em>|</em><u>${_mundCfg().fase}</u></span><span class="gt-upd">FIFA · actualizado ${_hFmt(hora)}</span></div>
     <table class="gt"><thead><tr><th></th><th class="l">Selección</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DG</th><th>Pts</th></tr></thead><tbody>${tb}</tbody></table>
     <div class="gt-sub">Partidos del grupo</div>${chips}
     <div class="gt-nota">Orden por puntos, diferencia de gol y goles a favor. Los desempates oficiales los define FIFA.</div></div>`;
@@ -43584,7 +43588,7 @@ function _mun15Html(d){
 // Partidos del grupo ordenados por FECHA (Felipe, 19/11/2026: «fecha 1, fecha 2, etc.»): cada partido cae en la ronda 1 + la más alta que ya jugó cualquiera de sus dos equipos; una columna por fecha.
 function _gtChipHtml(o){ // o: {h,a,uy,fin,live,gh,ga,hora,dia,min}
   const win=o.fin&&o.gh!==o.ga?(o.gh>o.ga?'h':'a'):'';
-  const mid=(o.fin||o.live)?`<span class="gt-sc${o.live?' lv':''}"><b>${o.gh}</b><i>–</i><b>${o.ga}</b></span>`:`<span class="gt-hr">${o.hora}h</span>`;
+  const mid=(o.fin||o.live)?`<span class="gt-sc${o.live?' lv':''}"><b>${o.gh}</b><i>–</i><b>${o.ga}</b></span>`:`<span class="gt-hr">${_hFmt(o.hora)}</span>`;
   const pie=o.live?`<span class="lv"><i class="gt-dot"></i>En vivo${o.min?' · '+o.min:''}</span>`:o.fin?`<span class="fn"><i class="ti ti-circle-check"></i>Final</span>`:`<span>${o.dia||''}</span>`;
   return `<div class="gt-m${o.uy?' uy':''}${o.fin?' fin':''}${o.live?' live':''}"><div class="gt-mt"><span class="gt-tm h${win==='h'?' w':''}"><em>${o.h}</em>${_escudoSeleccion(o.h,28)}</span>${mid}<span class="gt-tm a${win==='a'?' w':''}">${_escudoSeleccion(o.a,28)}<em>${o.a}</em></span></div><div class="gt-mf">${pie}</div></div>`;
 }
@@ -43626,7 +43630,7 @@ async function _mundSyncFifa(cid,force){
     const lugar=cfg.sede?(cfg.sede+(campoM?' · cancha '+campoM[1]:'')):(((m.Stadium||{}).Name||[{}])[0].Description||'');
     const stg=((m.StageName||[{}])[0].Description||''), grp=((m.GroupName||[{}])[0].Description||'').replace(/^Group /,'Grupo ');
     const fase=/^Grupo /i.test(grp)?[stg,grp].filter(Boolean).join(' · '):(grp?grp.replace(/\s*\((.+)\)/,' · $1'):stg);
-    const horaTxt=cfg.tz?`${loc}h (${cfg.tz}) / ${hUY}h (UY)`:hUY+'h';
+    const horaTxt=cfg.tz?`${_hFmt(loc)} (${cfg.tz}) / ${_hFmt(hUY)} (UY)`:_hFmt(hUY);
     let ex=list.find(x=>x.compId===cid&&String(x.fifaId||'')===String(m.IdMatch))||list.find(x=>x.compId===cid&&String(x.fecha).slice(0,10)===fecha&&mismo(x.rival,rival))
       ||list.find(x=>x.compId===cid&&!x.fifaId&&x.gLocal==null&&/^\s*a\s+definir\s*$/i.test(String(x.rival||''))&&x.etapa&&stg&&nrm(x.etapa)===nrm(stg)); // boceto de la ronda siguiente
     if(ex&&!ex.fifaId&&ex.fechaTxt){ ex.fecha=fecha; ex.hora=''; delete ex.fechaTxt; delete ex.etapaSub; cambio=true; }
@@ -43695,12 +43699,12 @@ function _sud20Html(d){
     const ms=d.partidos.filter(m=>/Grupo|Group/i.test(m.grupo||'')?new RegExp(g+'$').test(m.grupo):d.tabla.some(t=>t.grupo===g&&t.equipo===m.home));
     const chips=ms.length?_gtFechas([...ms].sort((a,b)=>String(a.utc).localeCompare(String(b.utc))).map(m=>{ const uy=m.home==='Uruguay'||m.away==='Uruguay'; const fin=m.estado==='fin', live=m.estado==='vivo';
       return {h:m.home,a:m.away,d:m.utc,fin,html:_gtChipHtml({h:m.home,a:m.away,uy,fin,live,gh:m.gh,ga:m.ga,hora:fmtT(m.utc),dia:fmtD(m.utc)})}; })):'';
-    return `<div class="gt-card"><div class="gt-top"><span class="gt-eb">Grupo ${g}<em>|</em><u>Clasifican los cuatro primeros</u></span><span class="gt-upd">CONMEBOL · actualizado ${hora}h</span></div>
+    return `<div class="gt-card"><div class="gt-top"><span class="gt-eb">Grupo ${g}<em>|</em><u>Clasifican los cuatro primeros</u></span><span class="gt-upd">CONMEBOL · actualizado ${_hFmt(hora)}</span></div>
       <table class="gt"><thead><tr><th></th><th class="l">Selección</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DG</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table>
       ${chips?`<div class="gt-sub">Partidos del grupo</div>${chips}`:`<div class="gt-nota">El fixture todavía no se publicó: aparece solo cuando CONMEBOL lo confirme.</div>`}</div>`;
   }).join('');
   const fase=d.partidos.filter(m=>!/Grupo|Group/i.test(m.grupo||'')&&/semi|final|clasific|preclas|cuartos|playoff/i.test(m.fase+' '+m.ronda));
-  const kos=fase.length?`<div class="gt-card"><div class="gt-top"><span class="gt-eb">Fase final</span></div><div class="gt-ms">${fase.map(m=>{ const fin=m.estado==='fin'||m.estado==='vivo'; return `<div class="gt-ch${m.home==='Uruguay'||m.away==='Uruguay'?' uy':''}"><span class="gt-d">${fmtD(m.utc)}</span><span class="gt-t">${m.home}</span><b>${fin?m.gh+' – '+m.ga:(m.sinHora?'a conf.':fmtT(m.utc)+'h')}</b><span class="gt-t r">${m.away}</span></div>`; }).join('')}</div></div>`:'';
+  const kos=fase.length?`<div class="gt-card"><div class="gt-top"><span class="gt-eb">Fase final</span></div><div class="gt-ms">${fase.map(m=>{ const fin=m.estado==='fin'||m.estado==='vivo'; return `<div class="gt-ch${m.home==='Uruguay'||m.away==='Uruguay'?' uy':''}"><span class="gt-d">${fmtD(m.utc)}</span><span class="gt-t">${m.home}</span><b>${fin?m.gh+' – '+m.ga:(m.sinHora?'a conf.':_hFmt(fmtT(m.utc)))}</b><span class="gt-t r">${m.away}</span></div>`; }).join('')}</div></div>`:'';
   return tablas+kos+`<div class="gt-nota">Orden por puntos, diferencia de gol y goles a favor. Los desempates oficiales los define CONMEBOL.</div>`;
 }
 window._sud20Mount=async function(){
@@ -43770,7 +43774,7 @@ function _mundBracketHtml(ko){
     const sh=(fin||live)?m.HomeTeamScore:null, sa=(fin||live)?m.AwayTeamScore:null;
     const hasPen=fin&&m.HomeTeamPenaltyScore!=null&&m.AwayTeamPenaltyScore!=null&&(m.HomeTeamPenaltyScore||m.AwayTeamPenaltyScore);
     const uy=nm(m.Home)==='Uruguay'||nm(m.Away)==='Uruguay';
-    const foot=live?'En juego':fin?(hasPen?'Final · penales':'Final'):(m.Date?fmtD(m.Date)+' · '+fmtT(m.Date)+'h':'');
+    const foot=live?'En juego':fin?(hasPen?'Final · penales':'Final'):(m.Date?fmtD(m.Date)+' · '+_hFmt(fmtT(m.Date)):'');
     return `<div class="bk-c${uy?' uy':''}">${row(m.Home,sh,hasPen?m.HomeTeamPenaltyScore:null,wH,wA)}${row(m.Away,sa,hasPen?m.AwayTeamPenaltyScore:null,wA,wH)}<div class="bk-f${live?' live':''}"><span>${foot}</span></div></div>`; };
   const node=n=>{
     const m=byN[n]; if(!m) return '';
@@ -43814,7 +43818,7 @@ function _mundBracketHtml(ko){
       cuerpo=`${lab}<div class="bk bk-one"><div class="bk-l">${node(k[0])}</div><div class="bk-fin">${card(fin)}</div></div>`;
     }
   }
-  return `<div class="gt-card"><div class="gt-top"><span class="gt-eb">${ko.titulo||'Fase final · Categoría A'}<em>|</em><u>eliminación directa</u></span><span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${tg}<span class="gt-upd">FIFA · actualizado ${hora}h</span></span></div>
+  return `<div class="gt-card"><div class="gt-top"><span class="gt-eb">${ko.titulo||'Fase final · Categoría A'}<em>|</em><u>eliminación directa</u></span><span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">${tg}<span class="gt-upd">FIFA · actualizado ${_hFmt(hora)}</span></span></div>
     <div class="bk-sc"><div class="bk-in">${cuerpo}</div></div></div>`;
 }
 window._bkSet=function(v){ window._bkView=v; window._bkTouched=false; const e=document.getElementById('mun15-grupo'); if(e) _mun15Set(e,window._mundCur); if(document.getElementById('wc-bk')) window._wcBkFill(); };
@@ -43981,7 +43985,7 @@ window._mundResumenVivoLoad=async function(cid){
       const txt=res=>{ const w=peor(res); return w===1?'asegura el 1.º del grupo':w===2?'asegura al menos el 2.º':w===3?(estado==='Clasificado a dieciseisavos'?'queda 3.º como mínimo y pasa igual como uno de los mejores terceros':'queda 3.º como mínimo (depende de los mejores terceros)'):'puede quedar 4.º'; };
       const pm=all.find(m=>stage(m)==='Primera fase'&&m.Home&&m.Away&&!hecho(m)&&(m.Home.IdTeam===cfg.team||m.Away.IdTeam===cfg.team));
       const fecha=pm?new Date(pm.Date).toLocaleString('es-UY',{weekday:'long',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit',hour12:false,timeZone:'America/Montevideo'}):'';
-      esc3=`<div class="mr-card"><div class="mr-t">Lo que viene · vs. ${esc(riv.n)}${fecha?` <em>${esc(fecha)}h</em>`:''}</div>
+      esc3=`<div class="mr-card"><div class="mr-t">Lo que viene · vs. ${esc(riv.n)}${fecha?` <em>${_hTxt(esc(fecha)+'h')}</em>`:''}</div>
         <div class="mr-esc"><div class="g"><b>Gana</b><span>${txt('G')}</span></div><div class="e"><b>Empata</b><span>${txt('E')}</span></div><div class="p"><b>Pierde</b><span>${txt('P')}</span></div></div></div>`;
     }
     // Mejores terceros hoy
@@ -43999,7 +44003,7 @@ window._mundResumenVivoLoad=async function(cid){
         const koAll=all.filter(m=>stage(m)!=='Primera fase'&&m.Home&&m.Away), fuera=new Set();
         koAll.forEach(m=>{ if(m.MatchStatus===0&&m.Winner){ const per=m.Winner===m.Home.IdTeam?m.Away:m.Home; fuera.add(ab(per)); } });
         const rondas=['Dieciseisavos de final','Octavos de final','Cuartos de final','Semifinal','Final'];
-        const fmtD=d=>{ const p=Object.fromEntries(new Intl.DateTimeFormat('es-UY',{weekday:'long',day:'numeric',month:'numeric',hour:'numeric',minute:'2-digit',hour12:false,timeZone:'America/Montevideo'}).formatToParts(new Date(d)).map(x=>[x.type,x.value])); return p.weekday.charAt(0).toUpperCase()+p.weekday.slice(1)+' '+p.day+'/'+p.month+' · '+Number(p.hour)+':'+p.minute+'h'; };
+        const fmtD=d=>{ const p=Object.fromEntries(new Intl.DateTimeFormat('es-UY',{weekday:'long',day:'numeric',month:'numeric',hour:'numeric',minute:'2-digit',hour12:false,timeZone:'America/Montevideo'}).formatToParts(new Date(d)).map(x=>[x.type,x.value])); return p.weekday.charAt(0).toUpperCase()+p.weekday.slice(1)+' '+p.day+'/'+p.month+' · '+_hFmt(Number(p.hour)+':'+p.minute); };
         const flag=n=>{ const h=typeof _escudoSeleccion==='function'?_escudoSeleccion(n,16):''; return /^<img/.test(h)?h:''; }; // sin escudo cargado: solo el nombre (nunca la sigla suelta)
         let elim=fuera.has('URU'), actual=-1;
         return rondas.map((r,k)=>{
@@ -44112,7 +44116,7 @@ window._mundResumenVivoLoad=async function(cid){
           <div class="mr-card"><div class="mr-t">El camino</div>${caminoRuta?`<div class="mr-ruta">${caminoRuta}</div>`:`<div class="mr-fs">${camino}</div>`}
             <div class="mr-foot"${caminoRuta?' style="display:none"':''}><b>Cómo se arman los cruces</b> (reglamento FIFA, art. 12.5 y 13): los 12 ganadores de grupo se ordenan por puntos, diferencia de gol y goles a favor, igual que los 12 segundos y los 8 mejores terceros. El mejor ganador juega contra el 8.º tercero, el 2.º contra el 7.º… y el 8.º contra el 1.º; los ganadores 9.º al 12.º juegan contra los segundos 12.º al 9.º; y los segundos 1.º al 8.º se cruzan entre sí (1.º–8.º, 2.º–7.º…). No se enfrentan equipos del mismo grupo. Por eso el rival se sabe recién cuando terminan todos los grupos.</div></div>
         </div>
-      </div><div class="mr-upd">Se actualiza solo desde FIFA · último dato ${hh}h</div>`;
+      </div><div class="mr-upd">Se actualiza solo desde FIFA · último dato ${_hFmt(hh)}</div>`;
   }catch(e){ el.innerHTML=`<div class="mr-load">No pude leer el resumen de FIFA ahora (${esc(e&&e.message||e)}).</div>`; }
 };
 window._mundResumenHtml=function(cid){
@@ -44830,7 +44834,7 @@ window._amistCloseDetail = function(){ window._amistDetailOpen=null; if(document
 // Partidos en otro huso (ej. Mundial Sub-17 en Qatar): se muestran las DOS horas con el país, sin decir "hora local"
 // (no se entiende si es la de la sede o la de Uruguay). Datos: hora = hora de Uruguay, horaLocal = hora en la sede, paisSede.
 function _amistHorasTxt(m){
-  if(m && m.horaLocal && m.paisSede) return (m.hora?m.hora+'h Uruguay · ':'')+m.horaLocal+'h '+m.paisSede;
+  if(m && m.horaLocal && m.paisSede) return (m.hora?_hFmt(m.hora)+' Uruguay · ':'')+_hFmt(m.horaLocal)+' '+m.paisSede;
   return null;
 }
 window._amistSaveResult = function(cat, year, id, leg){
@@ -45511,7 +45515,7 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
             </button>`;}).join('')}
         </div>` : '';
       const _novP2 = _novPs.find(x=>x.rival===m.rival)||{hora:(leg===2?(m.horaVuelta||m.hora):m.hora)||'', sede:[...new Set([leg===2?(m.lugarVuelta||m.lugar):m.lugar, m.paisSede].filter(Boolean))].join(', ')||({'mundial-sub15-2026':'Bakú, Azerbaiyán'}[m.compId]||''), confirmado:true};
-      const _horaTxt = String(_EVx ? (_novP2.hora?_novP2.hora+'h':'') : ((leg!==2&&_amistHorasTxt(m))||_novP2.hora||'')).replace(/(\d{1,2}:\d{2})(?!\d)\s*h*/g,'$1h');
+      const _horaTxt = String(_EVx ? (_novP2.hora?_hFmt(_novP2.hora):'') : ((leg!==2&&_amistHorasTxt(m))||_novP2.hora||'')).replace(/(\d{1,2}:\d{2})(?!\d)\s*h*/g,(_,t)=>_hFmt(t));
       const _WD=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'], _MN=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
       const _fd=m.fecha?new Date(String(m.fecha).slice(0,10)+'T12:00:00'):null;
       const _fechaLarga=_fd?`${_WD[_fd.getDay()].charAt(0).toUpperCase()+_WD[_fd.getDay()].slice(1)}, ${_fd.getDate()} de ${_MN[_fd.getMonth()]}`:'';
@@ -45784,14 +45788,14 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
       } else {
         const _h=(String(m.hora||'').match(/(\d{1,2}:\d{2})\s*h?\s*\(UY\)/i)||String(m.hora||'').match(/(\d{1,2}:\d{2})/)||[])[1];
         const _lvJ=m.fifaId?(window._mundLive||{})[String(m.fifaId)]:null;
-        _rightJ=_lvJ?`<span class="jm-sc"><b style="color:${_lvJ.fin?'#F4F7FB':'#8AD8FF'}">${_lvJ.gl}–${_lvJ.gr}</b><em style="color:${_lvJ.fin?'#86EFAC':'#FCA5A5'};border-color:${_lvJ.fin?'#86EFAC':'#FCA5A5'}66">${_lvJ.fin?'Final · FIFA':'En vivo '+(_lvJ.min||'')}</em></span>`:_h?`<span class="jm-sc"><b>${_h}h</b><em>Por jugar</em></span>`:`<span class="jm-sc"><b style="color:rgba(239,243,248,.4)">–</b><em>Hora por confirmar</em></span>`;
+        _rightJ=_lvJ?`<span class="jm-sc"><b style="color:${_lvJ.fin?'#F4F7FB':'#8AD8FF'}">${_lvJ.gl}–${_lvJ.gr}</b><em style="color:${_lvJ.fin?'#86EFAC':'#FCA5A5'};border-color:${_lvJ.fin?'#86EFAC':'#FCA5A5'}66">${_lvJ.fin?'Final · FIFA':'En vivo '+(_lvJ.min||'')}</em></span>`:_h?`<span class="jm-sc"><b>${_hFmt(_h)}</b><em>Por jugar</em></span>`:`<span class="jm-sc"><b style="color:rgba(239,243,248,.4)">–</b><em>Hora por confirmar</em></span>`;
       }
       if(m.suspendido&&!hasRes) _rightJ=`<span class="jm-sc"><b style="color:#F59E0B">–</b><em style="color:#F59E0B;border-color:#F59E0B66">Suspendido</em></span>`;
       // Mismo criterio en todas las tarjetas: día de la semana · hora (Uruguay) · estadio.
       const _hSub=(String(m.hora||'').match(/(\d{1,2}:\d{2})\s*h?\s*\(UY\)/i)||String(m.hora||'').match(/(\d{1,2}:\d{2})/)||[])[1];
       const _wd=_fTent?m.fechaTxt:m.fecha?new Date(String(m.fecha).slice(0,10)+'T12:00:00').toLocaleDateString('es-UY',{weekday:'long'}).replace(/^\w/,c=>c.toUpperCase()):'';
-      const _subJ=[_wd,_hSub?_hSub+'h':'',m.lugar||''].filter(Boolean).join(' · ');
-      const _fdif=m.fifaDif?` <span class="jm-fd" title="La hora cargada difiere de la que publica FIFA">FIFA indica ${m.fifaDif}h</span>`:'';
+      const _subJ=[_wd,_hSub?_hFmt(_hSub):'',m.lugar||''].filter(Boolean).join(' · ');
+      const _fdif=m.fifaDif?` <span class="jm-fd" title="La hora cargada difiere de la que publica FIFA">FIFA indica ${_hFmt(m.fifaDif)}</span>`:'';
       return `${torneoHdr}
         <div class="jm-card${_pkCls}${m.suspendido?' susp':''}${(hasRes&&!m.esIdaYVuelta)?' jm-res':''}" style="--cat:${(hasRes&&!m.esIdaYVuelta)?_rcL(penDecides?m.penGLocal:gl,penDecides?m.penGRival:gr):_catCol(cat)}" onclick="_amistOpenDetail(${m.id})">
           <span class="pz-d"><b>${_dayJ}</b><span>${_mesJ}</span></span>
@@ -47002,7 +47006,7 @@ function _convMatchCard(m,col,comp){
   const rc=(a,b)=>a>b?'#86EFAC':a===b?'#FCD34D':'#FCA5A5', vl=(a,b)=>a>b?'Victoria':a===b?'Empate':'Derrota';
   const pn=Array.isArray(m.pen)&&m.pen.length===2?m.pen:null; // definición por penales: [Uruguay, rival]
   const rcol=pn?rc(pn[0],pn[1]):rc(gl,gr), rtxt=pn?(pn[0]>pn[1]?'Victoria':'Derrota')+' por penales '+pn[0]+'–'+pn[1]:vl(gl,gr);
-  const right=hasRes?`<span class="jm-sc"><b style="color:${rcol}">${gl}–${gr}</b><em style="color:${rcol};border-color:${rcol}66">${rtxt}</em></span>`:(h?`<span class="jm-sc"><b>${h}h</b><em>Por jugar</em></span>`:`<span class="jm-sc"><b style="color:rgba(239,243,248,.4)">–</b><em>Hora por confirmar</em></span>`);
+  const right=hasRes?`<span class="jm-sc"><b style="color:${rcol}">${gl}–${gr}</b><em style="color:${rcol};border-color:${rcol}66">${rtxt}</em></span>`:(h?`<span class="jm-sc"><b>${_hFmt(h)}</b><em>Por jugar</em></span>`:`<span class="jm-sc"><b style="color:rgba(239,243,248,.4)">–</b><em>Hora por confirmar</em></span>`);
   const sub=[m.lugar].filter(Boolean).join(' · ');
   return `<div class="jm-card" style="--cat:${col}${m._sinClick?';cursor:default':''}"${m._sinClick?'':` onclick="_convIrPizarra(${m.id},${m.compId?`'${m.compId}'`:'null'})" title="Abrir la Pizarra de este partido"`}>
     <span class="pz-d"><b>${parseInt(f[2],10)}</b><span>${MES[parseInt(f[1],10)-1]||''}</span></span>
@@ -48091,7 +48095,7 @@ function _renderCompPartidosEstaticos(partidos, cc){
           </div>
           <div style="text-align:right">
             <span style="font-size:.65em;font-weight:800;color:#92400E;background:#FFFBEB;border-radius:10px;padding:3px 9px;white-space:nowrap">Por jugarse</span>
-            ${p.hora?`<div style="font-size:.65em;color:var(--muted);margin-top:3px">${p.hora}h</div>`:''}
+            ${p.hora?`<div style="font-size:.65em;color:var(--muted);margin-top:3px">${_hFmt(p.hora)}</div>`:''}
           </div>
         </div>
       </div>`;
@@ -51000,7 +51004,7 @@ function _renderVentana(id){
       <div style="font-size:.78em;font-weight:900;color:var(--muted);min-width:22px;padding-top:2px">${si+1}.</div>
       <div style="flex:1;min-width:0;${isDimmed?'text-decoration:line-through;':'' }">
         <div style="font-size:.88em;font-weight:800;color:${isDimmed?'var(--muted)':'var(--text)'}">${s.programa||'Sin programa'}</div>
-        <div style="font-size:.75em;color:var(--muted);margin-top:1px">${s.medio||''}${s.recibido?` <span style="color:var(--hint);font-size:.9em">· recibido ${_pwFmtDate(s.recibido)}${s.recibidoHora?' '+s.recibidoHora+'h':''}</span>`:''}</div>
+        <div style="font-size:.75em;color:var(--muted);margin-top:1px">${s.medio||''}${s.recibido?` <span style="color:var(--hint);font-size:.9em">· recibido ${_pwFmtDate(s.recibido)}${s.recibidoHora?' '+_hFmt(s.recibidoHora):''}</span>`:''}</div>
         ${(!isDesc&&(s.diaSolicitado||s.disponibilidad||s.franja))?`<div style="font-size:.75em;color:var(--text);margin-top:4px;background:var(--surface);border-radius:6px;padding:4px 8px"><i class="ti ti-calendar-question" style="font-size:.85em"></i> ${[s.diaSolicitado||s.disponibilidad,s.franja?({'mañana':'🌅 Mañana','mediodía':'☀️ Mediodía','tarde':'🌇 Tarde','noche':'🌙 Noche'}[s.franja]||s.franja):null].filter(Boolean).join(' · ')}</div>`:''}
         ${(!isDesc&&s.formato)?`<div style="font-size:.7em;font-weight:700;color:#1D4ED8;margin-top:3px">${s.formato}</div>`:''}
         ${(!isDesc&&s.diaAsignado)?`<div style="font-size:.72em;font-weight:700;color:#059669;margin-top:4px;display:flex;align-items:center;gap:4px"><i class="ti ti-calendar-check" style="font-size:1em"></i>${_pwFmtDia(s.diaAsignado)}${s.horaAsignada?' · '+s.horaAsignada:''}</div>`:''}
@@ -51038,8 +51042,8 @@ function _renderVentana(id){
         <div class="rd-sub">${vw.personRol||''}</div>
         <div style="margin-top:10px"><span class="rd-pill" style="--c:#8AD8FF"><i class="ti ti-calendar"></i>${periodo}</span></div>
         ${vw.fechaEnvio||vw.fechaLimite?`<div style="display:flex;gap:12px;margin-top:8px;flex-wrap:wrap">
-          ${vw.fechaEnvio?`<div style="font-size:.75em;color:var(--muted)"><span style="font-weight:700;color:var(--text)">Enviado a prensa:</span> ${_pwFmtDate(vw.fechaEnvio)}${vw.horaEnvio?' '+vw.horaEnvio+'h':''}</div>`:''}
-          ${vw.fechaLimite?`<div style="font-size:.75em;color:var(--muted)"><span style="font-weight:700;color:var(--text)">Límite pedidos:</span> ${_pwFmtDate(vw.fechaLimite)}${vw.horaLimite?' '+vw.horaLimite+'h':''}</div>`:''}
+          ${vw.fechaEnvio?`<div style="font-size:.75em;color:var(--muted)"><span style="font-weight:700;color:var(--text)">Enviado a prensa:</span> ${_pwFmtDate(vw.fechaEnvio)}${vw.horaEnvio?' '+_hFmt(vw.horaEnvio):''}</div>`:''}
+          ${vw.fechaLimite?`<div style="font-size:.75em;color:var(--muted)"><span style="font-weight:700;color:var(--text)">Límite pedidos:</span> ${_pwFmtDate(vw.fechaLimite)}${vw.horaLimite?' '+_hFmt(vw.horaLimite):''}</div>`:''}
         </div>`:''}
         ${vw.linkNoticia?`<div style="margin-top:8px"><a href="${vw.linkNoticia}" target="_blank" rel="noopener" style="font-size:.75em;color:var(--cel);font-weight:700;text-decoration:none;display:inline-flex;align-items:center;gap:4px"><i class="ti ti-external-link" style="font-size:.9em"></i> Ver noticia / comunicado</a></div>`:''}
         ${(()=>{const rs=Array.isArray(vw.reglas)?vw.reglas:(vw.reglas?[vw.reglas]:[]);if(!rs.length)return'';const labels=rs.map(id=>_PW_REGLAS_DEF.find(r=>r.id===id)?.label||id);return`<div style="margin-top:10px;background:#FEF9C3;border:1px solid #FDE047;border-radius:8px;padding:7px 10px;font-size:.75em;color:#713F12"><i class="ti ti-shield-check" style="font-size:.9em;margin-right:4px"></i><strong>Reglas:</strong> ${labels.join(' · ')}</div>`;})()}
@@ -53154,9 +53158,9 @@ function _medEmisionStr(emision){
   if(!emision || emision==='luego') return '';
   if(typeof emision==='string') return emision;
   const dias=(emision.dias||[]).join(', ');
-  const h = emision.inicio && emision.fin ? `${emision.inicio}–${emision.fin}h`
-          : emision.inicio ? `desde ${emision.inicio}h`
-          : emision.fin    ? `hasta ${emision.fin}h` : '';
+  const h = emision.inicio && emision.fin ? `${_hFmt(emision.inicio).slice(0,-1)}–${_hFmt(emision.fin)}`
+          : emision.inicio ? `desde ${_hFmt(emision.inicio)}`
+          : emision.fin    ? `hasta ${_hFmt(emision.fin)}` : '';
   return [dias, h].filter(Boolean).join(' · ');
 }
 
@@ -53908,12 +53912,12 @@ window.renderCopaAmerica2028=function(id){
   if(!D.concacafDetalle) falta.push(['Sistema de clasificación de CONCACAF','detalle pendiente']);
   if(!D.grupos) falta.push(['Reparto de grupos y llaves','a confirmar (en 2024: 4 grupos de 4 y cuartos)']);
   falta.push(['Nómina y cuerpo técnico de Uruguay','a definir']);
-  const sorteoRow=(D.sorteo&&D.sorteo.fecha)?dt(fmtF(D.sorteo.fecha),D.sorteo.hora?esc(D.sorteo.hora)+'h':'2028','Sorteo de la Copa América',esc(D.sorteo.lugar||''),['Confirmado','ok'],!!D.sorteo.enCalendar):'';
+  const sorteoRow=(D.sorteo&&D.sorteo.fecha)?dt(fmtF(D.sorteo.fecha),D.sorteo.hora?_hFmt(esc(D.sorteo.hora)):'2028','Sorteo de la Copa América',esc(D.sorteo.lugar||''),['Confirmado','ok'],!!D.sorteo.enCalendar):'';
   const nov=(D.novedades||[]).length?`<div class="sh-card"><div class="sh-h"><span>Novedades oficiales</span><em>${(D.novedades||[]).length}</em></div>${(D.novedades||[]).slice().reverse().slice(0,8).map(n=>`<div class="sh-row"><span class="ca-fe"><b>${fmtF(n.fecha)}</b></span><span class="sh-nm"><b style="font-weight:600">${esc(n.texto)}</b>${n.url?`<a class="sh-tg" href="${esc(n.url)}" target="_blank" rel="noopener" style="text-decoration:none">${esc(n.fuente||'Fuente')}</a>`:(n.fuente?`<em class="sh-tg">${esc(n.fuente)}</em>`:'')}</span></div>`).join('')}</div>`:'';
   const sed=(D.sedes||[]).length?`<div class="sh-card"><div class="sh-h"><span>Sedes</span><em>${D.sedes.length} estadios</em></div>${D.sedes.map(x=>`<div class="sh-row"><span class="ca-dot ca-ok"></span><span class="sh-nm"><b style="font-weight:600">${esc(x.estadio)}</b><em class="sh-tg">${esc(x.ciudad||'')}</em></span></div>`).join('')}</div>`:'';
   const gr=D.grupos?`<div class="sh-card"><div class="sh-h"><span>Grupos</span><em>${Object.keys(D.grupos).length} grupos</em></div>${Object.entries(D.grupos).map(([g,eq])=>`<div class="sh-row"><span class="ca-fe"><b>Grupo ${esc(g)}</b></span><span class="sh-nm" style="gap:14px;flex-wrap:wrap">${(eq||[]).map(n=>`<span style="display:inline-flex;align-items:center;gap:6px;${n==='Uruguay'?'color:#FDE68A;font-weight:700':''}">${_escudoSeleccion(n,20)}${esc(n)}</span>`).join('')}</span></div>`).join('')}</div>`:'';
   const uyFx=(D.fixture||[]).filter(m=>m.local==='Uruguay'||m.visitante==='Uruguay');
-  const fxUy=uyFx.length?`<div class="sh-card"><div class="sh-h"><span>Uruguay en la Copa América</span><em>${uyFx.length} partidos</em></div>${uyFx.map(m=>`<div class="sh-row ca-hito"><span class="ca-fe"><b>${fmtF(m.fecha)}</b><small>${esc(m.hora?m.hora+'h':'')}</small></span><span class="sh-nm"><b style="font-weight:600">${esc(m.local)} vs. ${esc(m.visitante)}</b><em class="sh-tg">${esc(m.grupo?'Grupo '+m.grupo:'')}${m.estadio?' · '+esc(m.estadio):''}</em></span></div>`).join('')}</div>`:'';
+  const fxUy=uyFx.length?`<div class="sh-card"><div class="sh-h"><span>Uruguay en la Copa América</span><em>${uyFx.length} partidos</em></div>${uyFx.map(m=>`<div class="sh-row ca-hito"><span class="ca-fe"><b>${fmtF(m.fecha)}</b><small>${esc(m.hora?_hFmt(m.hora):'')}</small></span><span class="sh-nm"><b style="font-weight:600">${esc(m.local)} vs. ${esc(m.visitante)}</b><em class="sh-tg">${esc(m.grupo?'Grupo '+m.grupo:'')}${m.estadio?' · '+esc(m.estadio):''}</em></span></div>`).join('')}</div>`:'';
   cont.innerHTML=`<div class="ca-g">${_pgHead('Selección Mayor · Estados Unidos 2028','Copa América 2028','Anunciada el 24/11/2026 por CONMEBOL y CONCACAF. Armamos el módulo desde ya y lo completamos a medida que haya datos.')}
     <div class="ca-wrap">
       <div class="ca-hero"><div class="ca-cd"><b>${dias>0?dias:0}</b><span>días para el debut</span></div>
@@ -53967,7 +53971,7 @@ window.renderLeyendasCel=function(){
   const chip=(nom,cls,etq,quitar)=>{ const f=cls!=='riv'?_lcFichaDe(nom):null; return `<span class="ly-p ${cls}${f?' ly-fi':''}"${f?` onclick="event.stopPropagation();_lcFicha('${encodeURIComponent(nom)}')" title="Ver la ficha de ${esc(nom)}"`:''}>${esc(nom)}${etq?`<em>${etq}</em>`:''}${f?'<i class="ti ti-arrow-up-right"></i>':''}${quitar||''}</span>`; };
   // «Invitado» = de afuera, sin ficha en la web (nunca jugó en la Selección). Quien tiene ficha va como uno más aunque no esté en la lista de leyendas.
   const lista=(m,tipo,cls,etq,editando)=>(m[tipo]||[]).map((n,i)=>chip(n,cls==='inv'&&_lcEsJugador(n)?'ley':cls,cls==='inv'&&_lcEsJugador(n)?'':etq,editando?`<button title="Sacar" onclick="event.stopPropagation();_lcQuitar('${m.id}','${tipo}',${i})">×</button>`:'')).join('');
-  const meta=m=>[esc(m.modalidad||''),m.hora?esc(m.hora)+'h':'',esc(m.lugar||'')].filter(Boolean).join(' · ');
+  const meta=m=>[esc(m.modalidad||''),m.hora?_hFmt(esc(m.hora)):'',esc(m.lugar||'')].filter(Boolean).join(' · ');
   let body='';
   const m=(tab==='partidos'&&window._lcMatch)?todos.find(x=>x.id===window._lcMatch):null;
   if(m){
@@ -53994,7 +53998,7 @@ window.renderLeyendasCel=function(){
       </div>`:'';
     body=`<div class="ly-back" onclick="_lcVolver()"><i class="ti ti-arrow-left"></i>Partidos</div>
       ${(()=>{ const st=_lcEstado(m,TODAY), eq=(n,uy,esc2)=>`<div class="fx-eq${uy?' uy':''}"><span class="fx-esc">${esc2}</span><b>${n}</b><i></i></div>`;
-        const centro=st.jug?`<div class="fx-mid"><b style="color:${st.c}">${m.gL} - ${m.gR}</b><i>Final</i></div>`:`<div class="fx-mid"><b>${m.hora?esc(m.hora)+'h':'—'}</b><i>${m.hora?'Hora de Uruguay':'Hora por confirmar'}</i></div>`;
+        const centro=st.jug?`<div class="fx-mid"><b style="color:${st.c}">${m.gL} - ${m.gR}</b><i>Final</i></div>`:`<div class="fx-mid"><b>${m.hora?_hFmt(esc(m.hora)):'—'}</b><i>${m.hora?'Hora de Uruguay':'Hora por confirmar'}</i></div>`;
         return `<div class="fx-card" style="--fxc:${st.c}"><div class="fx-top"><span class="fx-eb">Leyendas Celestes · ${esc(_lcDiaTxt(m))} ${parseInt(f.dia,10)||''} ${esc(f.mes.toLowerCase())}</span><span class="fx-st" style="color:${st.c};border-color:${st.c}66">${st.t}</span></div>
         <div class="fx-body">${eq('Leyendas Celestes',true,_escudoSeleccion('Uruguay',40))+centro+eq(esc(String(m.rival||'Rival a definir')),false,_lcEscRival(m.rival,40))}</div>
         <div class="fx-foot"><span><i class="ti ti-building-stadium"></i>${esc(m.lugar||'Lugar por confirmar')}</span>${m.auftv?'<i class="jm-b tv" style="margin-left:auto">AUFtv</i>':''}${m.modalidad?`<em class="pz-tag v">${esc(m.modalidad)}</em>`:''}</div></div>`; })()}
@@ -54010,7 +54014,7 @@ window.renderLeyendasCel=function(){
       ${form}`;
   } else if(tab==='partidos'){
     // ── Pestaña Partidos: solo los eventos, resumidos; al tocar uno se entra al detalle ──
-    const cards=todos.map(x=>{ const f=fecha(x), st=_lcEstado(x,TODAY), sub=[_lcDiaTxt(x),x.hora?esc(x.hora)+'h':'',esc(x.lugar||'')].filter(Boolean).join(' · ');
+    const cards=todos.map(x=>{ const f=fecha(x), st=_lcEstado(x,TODAY), sub=[_lcDiaTxt(x),x.hora?_hFmt(esc(x.hora)):'',esc(x.lugar||'')].filter(Boolean).join(' · ');
       return `<div class="jm-card${st.jug?' jm-res':''}" style="--cat:${st.c}" onclick="_lcAbrir('${x.id}')" title="Ver el partido">
         <span class="pz-d"><b>${parseInt(f.dia,10)||''}</b><span>${esc(f.mes)}</span></span>
         <span class="jm-esc">${_lcEscRival(x.rival,30)}</span>
@@ -54040,7 +54044,7 @@ window.renderLeyendasCel=function(){
     const sig=prox.slice().sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha)))[0];
     const titulo=jug.length?`${g} ganado${g===1?'':'s'}${e?`, ${e} empatado${e===1?'':'s'}`:''}${p?`, ${p} perdido${p===1?'':'s'}`:''}`:`${pj.length} partido${pj.length===1?'':'s'} jugado${pj.length===1?'':'s'}`;
     const subt=[`${pj.length} partido${pj.length===1?'':'s'} jugado${pj.length===1?'':'s'}`,jug.length?`goles ${gf} a favor y ${gc} en contra`:'',lista2.length?`${lista2.length} jugadores distintos`:''].filter(Boolean).join(' · ');
-    const sigHtml=sig?`<div class="ly-next" onclick="_lcAbrir('${sig.id}')"><span class="ly-nx-l">Próximo</span><span class="ly-nx-e">${_lcEscRival(sig.rival,30)}</span><span class="ly-nx-t"><b>Leyendas Celestes vs. ${esc(sig.rival)}</b><span>${[_lcDiaTxt(sig)+' '+(parseInt(String(sig.fecha).split('-')[2],10)||'')+'/'+(parseInt(String(sig.fecha).split('-')[1],10)||''),sig.hora?esc(sig.hora)+'h':'',esc(sig.lugar||'')].filter(Boolean).join(' · ')}</span></span>${sig.auftv?'<i class="jm-b tv">AUFtv</i>':''}<i class="ti ti-chevron-right jm-ch"></i></div>`:'';
+    const sigHtml=sig?`<div class="ly-next" onclick="_lcAbrir('${sig.id}')"><span class="ly-nx-l">Próximo</span><span class="ly-nx-e">${_lcEscRival(sig.rival,30)}</span><span class="ly-nx-t"><b>Leyendas Celestes vs. ${esc(sig.rival)}</b><span>${[_lcDiaTxt(sig)+' '+(parseInt(String(sig.fecha).split('-')[2],10)||'')+'/'+(parseInt(String(sig.fecha).split('-')[1],10)||''),sig.hora?_hFmt(esc(sig.hora)):'',esc(sig.lugar||'')].filter(Boolean).join(' · ')}</span></span>${sig.auftv?'<i class="jm-b tv">AUFtv</i>':''}<i class="ti ti-chevron-right jm-ch"></i></div>`:'';
     const tile=(v,t,c)=>`<div class="fs-tile"><span class="v"${c?` style="color:${c}"`:''}>${v}</span><span class="t">${t}</span></div>`;
     const fila=(rank,html)=>`<div class="sh-row">${rank}${html}</div>`;
     const golesCard=gol.length?`<div class="sh-card"><div class="sh-h"><span>Goleadores</span><em>${gol.reduce((q,[,c])=>q+c,0)} gol${gol.reduce((q,[,c])=>q+c,0)===1?'':'es'}</em></div>${gol.map(([n,c],i)=>fila(`<span class="sh-rk ${medal(i)}">${i+1}</span>`,`${av(n,P[n]&&P[n].t==='inv'?'#7DD3FC':'#34D399',!!(P[n]&&P[n].t==='inv'))}${nom(n,P[n]&&P[n].t==='inv'?'Invitado':'')}<span class="ly-rg" style="margin-left:auto"><i class="ti ti-ball-football"></i>${c}</span>`)).join('')}</div>`:'';

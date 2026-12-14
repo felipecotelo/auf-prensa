@@ -7,6 +7,7 @@ Cada regla sale de un error que ya pasó (ver CLAUDE.md):
 3. JS que no compila (scripts inline de index.html y los .js del servidor) -> la app entera queda en blanco.
 4. Secretos o teléfonos en el código -> el repo es público (service_role, sb_secret_, OWNER_KEY/AUTH_SECRET con valor, celulares).
 5. «la nueva piel» -> frase prohibida para camisetas.
+6. Horas «10:00h» o `hora+'h'` a mano en lo que se agrega -> en punto va «10h» (Felipe, 14/12/2026): usar _hFmt/_hTxt.
 
 Uso manual: python3 scripts/chequeo-push.py [base]   (base por defecto: origin/main)
 Borrado a propósito en public/ (con ok de Felipe): AUF_OK_BORRAR=1 git push ...
@@ -136,6 +137,10 @@ for base, punta in rangos():
             errores.append("%s: parece un celular (los teléfonos no van en el código, el repo es público): %s" % (ruta, l.strip()[:80]))
         if re.search(r"nueva piel", l, re.I):
             errores.append("%s: «la nueva piel» está prohibida para camisetas." % ruta)
+        if ruta.startswith("public/") or ruta.endswith(".js"):
+            cod = "" if l.lstrip().startswith("//") else l
+            if re.search(r"(?<![\d:])\d{1,2}:00h", cod) or re.search(r"\bhora\w*\s*\+\s*['\"]h", cod, re.I):
+                errores.append("%s: hora en punto como «10:00h» o `hora+'h'` a mano (va «10h»: usar _hFmt/_hTxt): %s" % (ruta, l.strip()[:80]))
 
 for a in avisos:
     print("Aviso: " + a)
