@@ -25451,8 +25451,9 @@ function _openJuvDetail(nomEnc){
   const clubOverride = _juvClubEntry?.actual ?? (_juvClubEntry && typeof _juvClubEntry==='string' ? _juvClubEntry : undefined);
   const _jugEntry = typeof JUGADORES!=='undefined' ? JUGADORES[nom] : null;
   const _cOk = c => { const x=_clubCorto(c||''); return x&&x!=='Sin club'?c:''; };
-  const tmI = (clubOverride===undefined && !_cOk(_jugEntry?.club)) ? _juvClubTM(nom) : null; // Transfermarkt solo si no hay club cargado
-  const clubShow = clubOverride !== undefined ? clubOverride : (_cOk(_jugEntry?.club) || (tmI&&tmI.club) || _juvClubReciente(nom) || '');
+  const _ovOk = clubOverride!==undefined && (_cOk(clubOverride) || /^(retirado|fallecido)$/i.test(String(clubOverride).trim()) || !_juvClubTM(nom)); // un «Sin club» cargado solo cede ante el dato de Transfermarkt (14/12/2026)
+  const tmI = (!_ovOk && !_cOk(_jugEntry?.club)) ? _juvClubTM(nom) : null; // Transfermarkt solo si no hay club cargado
+  const clubShow = _ovOk ? clubOverride : (_cOk(_jugEntry?.club) || (tmI&&tmI.club) || _juvClubReciente(nom) || '');
   const esUlt = !!(tmI && tmI.club && clubShow===tmI.club && tmI.estado); // sin equipo hoy: se muestra el último club conocido
   const exClubs = _juvClubEntry?.exClubs||[];
   const isRet = tmI?.estado==='Retirado' || !!(stor.get('auf4_retirado',{})[nom]) || /^retirado$/i.test(String(clubShow||'').trim()) || Object.values(window.COMP_DATA||{}).some(c=>(c.convocados||[]).some(j=>j.nom===nom&&j.retirado)); // el flag de la nómina también vale (como en la tarjeta)
@@ -47268,8 +47269,9 @@ function _juvFichaCard(p, hist, off, extraIcon){
   const clubOverride = _juvClubEntry?.actual ?? (_juvClubEntry && typeof _juvClubEntry==='string' ? _juvClubEntry : undefined);
   const _jugEntry = typeof JUGADORES!=='undefined' ? JUGADORES[p.nom] : null;
   const _cOk = c => { const x=_clubCorto(c||''); return x&&x!=='Sin club'?c:''; };
-  const _tmI = (clubOverride===undefined && !_cOk(_jugEntry?.club)) ? (typeof _juvClubTM==='function'?_juvClubTM(p.nom):null) : null; // ex juveniles: Transfermarkt (más nuevo que la nómina vieja)
-  const clubShow = clubOverride !== undefined ? clubOverride : (_cOk(_jugEntry?.club) || (_tmI&&_tmI.estado==='Retirado'?'Retirado':'') || (_tmI&&_tmI.club) || p.club||'');
+  const _ovOk = clubOverride!==undefined && (_cOk(clubOverride) || /^(retirado|fallecido)$/i.test(String(clubOverride).trim()) || typeof _juvClubTM!=='function' || !_juvClubTM(p.nom)); // un «Sin club» cargado solo cede ante el dato de Transfermarkt (14/12/2026)
+  const _tmI = (!_ovOk && !_cOk(_jugEntry?.club)) ? (typeof _juvClubTM==='function'?_juvClubTM(p.nom):null) : null; // ex juveniles: Transfermarkt (más nuevo que la nómina vieja)
+  const clubShow = _ovOk ? clubOverride : (_cOk(_jugEntry?.club) || (_tmI&&_tmI.estado==='Retirado'?'Retirado':'') || (_tmI&&_tmI.club) || p.club||'');
   const clubEdited = clubOverride !== undefined;
   const juvExClubs = _juvClubEntry?.exClubs||[];
   const _storedPais = _juvClubEntry?.pais;
