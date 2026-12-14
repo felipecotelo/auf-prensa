@@ -25325,133 +25325,169 @@ function _sancBadge(nom){
 }
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Ficha ampliada de un juvenil (el «+»), Felipe 14/12/2026: misma estética que la de la Mayor
+// (cabezal celeste + secciones en tarjetas oscuras .jx), sin emojis, club más reciente de las
+// convocatorias si no hay uno cargado a mano, y convocatorias agrupadas por categoría y ciclo.
+function _juvClubReciente(nom){
+  // Club más reciente según las listas: ciclo más nuevo primero y, dentro del ciclo, la
+  // convocatoria más nueva (las listas de cada ciclo van de la más nueva a la más vieja).
+  let best=null;
+  const valido=c=>c&&_clubCorto(c)&&_clubCorto(c)!=='Sin club';
+  const prob=(yr,ord,club)=>{ if(!valido(club)) return; const k=[String(yr),ord]; if(!best||k[0]>best.k[0]||(k[0]===best.k[0]&&k[1]>best.k[1])) best={k,club}; };
+  try{
+    Object.values(window.JUVENILES||{}).forEach(cd=>Object.entries(cd.anos||{}).forEach(([yr,a])=>{
+      (a.convocatorias||[]).forEach((c,i)=>{ const f=(c.jugadores||[]).find(j=>j.nom===nom); if(f) prob(yr,10000-i,f.club); });
+    }));
+    Object.values(window.COMP_DATA||{}).forEach(c=>{ const f=(c.convocados||[]).find(j=>j.nom===nom); if(f&&c.year) prob(c.year,10001,f.club); });
+  }catch(_){}
+  return best?best.club:'';
+}
 function _openJuvDetail(nomEnc){
   const nom = decodeURIComponent(nomEnc);
-  const photo = (window._juvPhotoCache||{})[nom] || window._getPhotoByName?.(nom);
+  const nomSafe = nom.replace(/'/g,"\\'");
+  const photo = window._juvGetPhoto?.(nom) || (window._juvPhotoCache||{})[nom] || window._getPhotoByName?.(nom);
   const _juvClubEntry = getJuvClub()[nom];
   const clubOverride = _juvClubEntry?.actual ?? (_juvClubEntry && typeof _juvClubEntry==='string' ? _juvClubEntry : undefined);
   const _jugEntry = typeof JUGADORES!=='undefined' ? JUGADORES[nom] : null;
-  const clubShow = clubOverride !== undefined ? clubOverride : (_jugEntry?.club || '');
+  const clubShow = clubOverride !== undefined ? clubOverride : (_jugEntry?.club || _juvClubReciente(nom) || '');
+  const exClubs = _juvClubEntry?.exClubs||[];
   const isRet = !!(stor.get('auf4_retirado',{})[nom]) || /^retirado$/i.test(String(clubShow||'').trim());
   const isFall = !!(stor.get('auf4_fallecido',{})[nom]);
-  const posColors = {POR:'#0F4C81',DEF:'#15803D',MED:'#0E7490',DEL:'#B45309'};
-  const posLabel = _jugEntry?.pos || '';
+  const JD = window.JUVENILES||{}, CD = window.COMP_DATA||{};
 
-  // All tournament appearances from COMP_DATA
+  // Categoría de cada torneo (para el color)
+  const compCat = {}, compYr = {};
+  Object.entries(JD).forEach(([ck,cd])=>Object.entries(cd.anos||{}).forEach(([yr,a])=>(a.competencias||[]).forEach(c=>{ compCat[c.id]=ck; compYr[c.id]=yr; })));
+  // Partidos del motor de amistosos (Pizarra), para contar PJ de torneos que se cargan ahí
+  const amist = [];
+  try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k&&k.startsWith('auf4_amist_juv_')){ const arr=JSON.parse(localStorage.getItem(k)||'[]'); if(Array.isArray(arr)) amist.push(...arr); } } }catch(_){}
+
+  // Torneos
   const comps = [];
-  if(typeof COMP_DATA!=='undefined'){
-    Object.values(COMP_DATA).forEach(comp=>{
-      if(!comp?.convocados) return;
-      const pl = comp.convocados.find(c=>c.nom===nom);
-      if(!pl) return;
-      let pj=0;
-      (comp.partidos||[]).forEach(p=>{
-        const t=(p.tit||[]).some(x=>x.n===pl.num);
-        const s=(p.sup||[]).some(x=>x.n===pl.num&&x.in);
-        if(t||s) pj++;
-      });
-      const gols=(comp.goleadores||[]).find(g=>g.nom===nom)?.g||0;
-      comps.push({comp, pl, pj, gols});
+  Object.values(CD).forEach(comp=>{
+    if(!comp?.convocados) return;
+    const pl = comp.convocados.find(c=>c.nom===nom);
+    if(!pl) return;
+    let pj=0;
+    (comp.partidos||[]).forEach(p=>{
+      const t=(p.tit||[]).some(x=>x.n===pl.num);
+      const s=(p.sup||[]).some(x=>x.n===pl.num&&x.in);
+      if(t||s) pj++;
     });
-  }
-  // Sort by fecha (year) ascending
-  comps.sort((a,b)=>(a.comp.fecha||'').localeCompare(b.comp.fecha||''));
-  // Solo Sudamericanos/Mundiales/Preolímpicos/Panamericanos etc. (tipo:'oficial') cuentan
-  // como "oficiales" — amistosos (Pioneros) y pools de seguimiento (visualización) van aparte.
+    if(!(comp.partidos||[]).length) amist.forEach(m=>{
+      if(m.compId!==comp.id&&m.torneo!==comp.id) return;
+      const st=Object.values(m.lineup?.starters||{}); const sb=(m.subs||[]).map(s=>s.nom);
+      if(st.includes(nom)||sb.includes(nom)) pj++;
+    });
+    const gols=(comp.goleadores||[]).find(g=>g.nom===nom)?.g||0;
+    const ck=comp.cat||compCat[comp.id]||'';
+    comps.push({comp, pl, pj, gols, color:ck?_catCol(ck):'#38BDF8', orden:String(comp.desde||((String(comp.fecha||'').match(/(19|20)\d\d/)||[])[0]||String(comp.year||compYr[comp.id]||'9999').slice(0,4)))}); // más nuevo primero; sin fecha (pools en curso) arriba
+  });
+  comps.sort((a,b)=>b.orden.localeCompare(a.orden));
   const compsOficial = comps.filter(c=>c.comp.tipo==='oficial');
   const compsOtras = comps.filter(c=>c.comp.tipo!=='oficial');
 
-  // Convocatorias (amistosos/selecciones menores)
-  const convRows = [];
-  if(typeof JUVENILES!=='undefined'){
-    Object.entries(JUVENILES).forEach(([catKey,catData])=>{
-      Object.entries(catData.anos||{}).forEach(([yr,anoData])=>{
-        (anoData.convocatorias||[]).forEach(c=>{
-          const found = (c.jugadores||[]).find(j=>j.nom===nom);
-          if(found) convRows.push({label:`${catData.label} ${yr}`, desc:c.fecha||c.titulo||'', color:{sub20:'#1D4ED8',sub17:'#15803d',sub16:'#B45309',sub15:'#9A3412',sub13:'#DC2626'}[catKey]||'#6B7280'});
-        });
-      });
-    });
-  }
+  // Convocatorias: una tarjeta por categoría y ciclo, con la cantidad de listas
+  const grupos = [];
+  let ultConv = null, posConv = '';
+  Object.entries(JD).forEach(([ck,cd])=>Object.entries(cd.anos||{}).forEach(([yr,a])=>{
+    const ls=(a.convocatorias||[]).filter(c=>(c.jugadores||[]).some(j=>j.nom===nom));
+    if(!ls.length) return;
+    grupos.push({ck, label:cd.label||ck, yr, n:ls.length, color:_catCol(ck), det:ls.map(c=>c.fecha||c.titulo||'').filter(Boolean)});
+    if(!ultConv||yr>ultConv.yr){ ultConv={yr,label:cd.label||ck}; const j=(ls[0].jugadores||[]).find(x=>x.nom===nom); posConv=j?.pos||posConv; }
+  }));
+  grupos.sort((a,b)=>b.yr.localeCompare(a.yr)||a.label.localeCompare(b.label));
+  const totConv = grupos.reduce((s,g)=>s+g.n,0);
 
-  // FechaNac
-  const fn = _juvClubEntry?.fechaNac || _jugEntry?.fechaNac || comps[0]?.pl?.fechaNac || '';
-  let fnStr = '';
-  if(fn){const d=new Date(/^\d{4}-\d{2}-\d{2}$/.test(fn)?fn+'T12:00:00':fn);const today=new Date();let age=today.getFullYear()-d.getFullYear();if(today<new Date(today.getFullYear(),d.getMonth(),d.getDate()))age--;const day=d.getDate();const month=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'][d.getMonth()];fnStr=`${day} ${month} ${d.getFullYear()} · <span style="font-weight:700;color:var(--fg)">${age} años</span>`;}
+  // Posición y nacimiento
+  const pos = stor.get('auf4_juvPos',{})[nom] || comps.find(c=>c.pl.pos)?.pl.pos || posConv || _jugEntry?.pos || ''; // como antes: la de la Pizarra juvenil o la de la nómina
+  const posColor={POR:'#0F4C81',DEF:'#15803D',MED:'#0E7490',DEL:'#B45309'};
+  const posLbl={POR:'Portero',DEF:'Defensa',MED:'Mediocampista',DEL:'Delantero'};
+  const fn = _juvClubEntry?.fechaNac || _jugEntry?.fechaNac || (typeof JUV_NAC_DATES!=='undefined'?JUV_NAC_DATES[nom]:'') || comps.find(c=>c.pl.fechaNac)?.pl.fechaNac || '';
+  const fnIso = /^\d{4}-\d{2}-\d{2}$/.test(fn)?fn:'';
 
-  const avatar = photo
-    ? `<img src="${photo}" style="width:72px;height:72px;object-fit:cover;border-radius:50%;border:2px solid var(--border)">`
-    : `<div style="width:72px;height:72px;border-radius:50%;background:var(--bg);color:var(--muted);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:1.2em;flex-shrink:0;border:2px solid var(--border)">${nom.split(' ').map(s=>s[0]).slice(0,2).join('')}</div>`;
+  const _cc = _clubCorto(clubShow); // sin dato de club = no se muestra (nunca «Sin club» inventado)
+  const clubTxt = isFall ? 'Fallecido' : isRet ? 'Retirado' : (_cc && _cc!=='Sin club' ? _cc : '');
+  const clubSh = (!isFall&&!isRet&&clubShow&&typeof _clubShield==='function') ? _clubShield(clubShow,16) : '';
+  const ini = nom.split(' ').filter(w=>/^[A-ZÁÉÍÓÚÑÜ]/.test(w)).slice(0,2).map(w=>w[0]).join('');
+  const col = posColor[pos]||'#1e3a5f';
+  const ptsTor = comps.reduce((s,c)=>s+c.pj,0);
 
-  const posHtml = (comps.length&&comps[0].pl.pos) ? `<span style="font-size:.72em;font-weight:700;color:${posColors[comps[0].pl.pos]||'var(--muted)'};background:${(posColors[comps[0].pl.pos]||'#888')+'22'};border:1px solid ${(posColors[comps[0].pl.pos]||'#888')+'55'};border-radius:5px;padding:2px 8px">${comps[0].pl.pos}</span>` : '';
-
-  const mayorLink = _jugEntry
-    ? `<button onclick="_closeJuvDetail();showJugador('${nom.replace(/'/g,"\\'")}');showSection('sec-jugadores')" style="width:100%;padding:10px;border:1.5px solid var(--border);border-radius:10px;background:none;cursor:pointer;font-size:.8em;font-weight:700;color:var(--fg);text-align:left">⚽ Ver perfil en Mayor &rarr;</button>`
-    : '';
-
-  const _compRow = ({comp,pl,pj,gols})=>`
-        <div style="display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)">
-          <span style="font-size:1.3em;flex-shrink:0;margin-top:1px">${comp.icon||'🌐'}</span>
-          <div style="flex:1;min-width:0">
-            <div style="font-size:.82em;font-weight:700;color:var(--fg)">${comp.label}</div>
-            <div style="font-size:.7em;color:var(--muted);margin-top:1px">${comp.fecha||''}</div>
-            <div style="display:flex;gap:8px;margin-top:4px;flex-wrap:wrap">
-              ${pl.num?`<span style="font-size:.68em;color:var(--muted)">#${pl.num} ${pl.pos||''}</span>`:''}
-              ${pj?`<span style="font-size:.68em;font-weight:600;color:var(--fg)">${pj} PJ</span>`:''}
-              ${gols?`<span style="font-size:.68em;font-weight:700;color:#F59E0B">${gols} gol${gols>1?'es':''}</span>`:''}
-              ${pl.mayor?`<span style="font-size:.65em;background:#FEF3C7;color:#92400E;border-radius:4px;padding:1px 5px;font-weight:700">Mayor</span>`:''}
-            </div>
-          </div>
-        </div>`;
-  const compsHtml = compsOficial.length ? `
-    <div style="margin-top:14px">
-      <div style="font-size:.68em;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#047857;margin-bottom:8px">🌎 Competencias oficiales</div>
-      ${compsOficial.map(_compRow).join('')}
-    </div>` : '';
-  const compsOtrasHtml = compsOtras.length ? `
-    <div style="margin-top:14px">
-      <div style="font-size:.68em;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px">Otras convocatorias (amistosos / seguimiento)</div>
-      ${compsOtras.map(_compRow).join('')}
-    </div>` : '';
-
-  const convHtml = convRows.length ? `
-    <div style="margin-top:14px">
-      <div style="font-size:.68em;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px">Convocatorias</div>
-      ${convRows.map(r=>`<span style="display:inline-block;margin:2px;font-size:.68em;font-weight:600;color:${r.color};background:${r.color}18;border-radius:5px;padding:3px 8px">${r.label}</span>`).join('')}
-    </div>` : '';
-
-  const clubHtml = isFall ? '✝ Fallecido' : isRet ? 'Retirado' : (_clubCorto(clubShow) || 'Sin club');
+  const sec=(t,body,extra)=>body?`<div class="jx-sec"><div class="jx-h">${t}${extra?`<span>${extra}</span>`:''}</div>${body}</div>`:'';
+  const datos=[
+    {l:'Nacimiento',v:fnIso?_nacFmt(fnIso):'—',s:fnIso?`${_nacAge(fnIso)} años`:'sin dato'},
+    clubTxt?{l:'Club',v:`<span style="display:inline-flex;align-items:center;gap:6px">${clubSh}${clubTxt}</span>`,s:exClubs.length&&typeof _exClubsTxt==='function'?_exClubsTxt(exClubs,clubShow):''}:{l:'Club',v:'—',s:'sin dato'},
+    ultConv?{l:'Última convocatoria',v:`${ultConv.label} ${ultConv.yr}`,s:''}:null,
+  ].filter(Boolean);
+  const datosHtml=`<div class="jx-grid3">${datos.map(d=>`<div class="jx-dato"><em>${d.l}</em><b>${d.v}</b>${d.s?`<small>${d.s}</small>`:''}</div>`).join('')}</div>`;
+  const jb=typeof _juvStatsBreakdown==='function'?_juvStatsBreakdown(nom):null;
+  const juvHtml=jb?`<div class="jx-grid4">${jb.porCategoria.map(c=>`<div class="jx-num" style="--c:${c.color}"><b>${c.pj}</b><em>${c.label} · PJ</em>${c.g?`<small>${c.g} gol${c.g!==1?'es':''}</small>`:''}</div>`).join('')}</div>`:'';
+  const _tor=({comp,pl,pj,gols,color})=>{
+    const det=[pl.num?`#${pl.num}`:'',pj?`${pj} PJ`:'',gols?`${gols} gol${gols>1?'es':''}`:''].filter(Boolean).join(' · ');
+    const t=String(comp.label||'').replace(/"/g,'&quot;')+' · '+String(comp.fecha||'').replace(/"/g,'&quot;');
+    return `<div class="jx-conv" style="border-left-color:${color}" title="${t}"><b>${comp.label}</b><small>${comp.fecha||''}</small>${det?`<small style="color:#EFF3F8;font-weight:600">${det}</small>`:''}</div>`;
+  };
+  const torOfHtml=compsOficial.length?`<div class="jx-convs">${compsOficial.map(_tor).join('')}</div>`:'';
+  const torOtHtml=compsOtras.length?`<div class="jx-convs">${compsOtras.map(_tor).join('')}</div>`:'';
+  const convHtml=grupos.length?`<div class="jx-grid4">${grupos.map(g=>`<div class="jx-num" style="--c:${g.color}" title="${g.det.join('\n').replace(/"/g,'&quot;')}"><b>${g.n}</b><em>${g.label} · ${g.yr}</em></div>`).join('')}</div>`:'';
+  const mayorLink=_jugEntry?`<a class="jx-link" onclick="_closeJuvDetail();showJugador('${nomSafe}');showSection('sec-jugadores')" style="cursor:pointer">Ver ficha en la Mayor <i class="ti ti-arrow-right"></i></a>`:'';
 
   let overlay = document.getElementById('juv-detail-overlay');
   if(!overlay){
     overlay = document.createElement('div');
     overlay.id = 'juv-detail-overlay';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:9100;display:flex;flex-direction:column;justify-content:flex-end';
-    overlay.innerHTML = '<div id="juv-detail-backdrop" style="position:absolute;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)"></div><div id="juv-detail-sheet" style="position:relative;background:var(--surface2,var(--card));border-radius:20px 20px 0 0;overflow:hidden;max-height:88vh;display:flex;flex-direction:column"><div id="juv-detail-body" style="overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 16px 36px"></div></div>';
+    overlay.innerHTML = '<div id="juv-detail-backdrop" style="position:absolute;inset:0;background:rgba(0,0,0,.45);backdrop-filter:blur(2px)"></div><div id="juv-detail-sheet" style="position:relative;background:var(--surface2);border-radius:20px 20px 0 0;overflow-y:auto;-webkit-overflow-scrolling:touch;max-height:92vh;box-shadow:0 -8px 40px rgba(0,0,0,.25)"><div id="juv-detail-body"></div></div>';
     document.body.appendChild(overlay);
     overlay.querySelector('#juv-detail-backdrop').onclick = _closeJuvDetail;
   }
   overlay.querySelector('#juv-detail-body').innerHTML = `
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">
-      ${avatar}
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:800;font-size:1em;color:var(--fg)">${nom}</div>
-        <div style="font-size:.72em;color:var(--muted);margin-top:2px">${clubHtml}</div>
-        ${fnStr?`<div style="font-size:.68em;color:var(--muted);margin-top:1px">${fnStr}</div>`:''}
+    <div style="background:linear-gradient(160deg,#1B4F8A 0%,#0d3060 55%,#0a2547 100%);padding:16px 16px 14px;position:relative">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <button onclick="_closeJuvDetail()" title="Cerrar" style="background:rgba(255,255,255,.15);border:none;border-radius:50%;width:30px;height:30px;cursor:pointer;color:#fff;font-size:1em;display:flex;align-items:center;justify-content:center"><i class="ti ti-x"></i></button>
+        <span class="jf-ico">${typeof _famBtn==='function'?_famBtn(nom):''}</span>
       </div>
-      <button onclick="_closeJuvDetail()" style="background:rgba(0,0,0,.08);border:none;border-radius:50%;width:30px;height:30px;cursor:pointer;color:var(--fg);font-size:1em;flex-shrink:0;display:flex;align-items:center;justify-content:center">✕</button>
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+        <div style="position:relative;flex-shrink:0">
+          ${photo?`<img src="${photo}" alt="" style="width:64px;height:64px;border-radius:50%;object-fit:cover;border:2.5px solid rgba(255,255,255,.35)" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">`:''}
+          <div style="width:64px;height:64px;border-radius:50%;background:${col};display:${photo?'none':'flex'};align-items:center;justify-content:center;font-size:1.3em;font-weight:900;color:#fff;border:2.5px solid rgba(255,255,255,.2)">${ini}</div>
+        </div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:1.1em;font-weight:900;color:#fff;line-height:1.2;letter-spacing:-.2px">${nom}${window._paisSecSpan?window._paisSecSpan(nom):''}</div>
+          ${clubTxt?`<div style="font-size:.78em;color:rgba(255,255,255,.65);margin-top:3px;display:flex;align-items:center;gap:6px">${clubSh}${clubTxt}</div>`:''}
+          <div style="margin-top:6px;display:flex;gap:7px;flex-wrap:wrap;align-items:center">
+            ${pos?`<span style="background:${col};border:1.5px solid rgba(255,255,255,.25);border-radius:6px;padding:2px 9px;font-size:.68em;font-weight:800;color:#fff">${posLbl[pos]||pos}</span>`:''}
+            ${fnIso?`<span style="font-size:.7em;color:rgba(255,255,255,.55);font-weight:600">${_nacAge(fnIso)} años</span>`:''}
+          </div>
+        </div>
+        <div style="text-align:center;flex-shrink:0;background:rgba(255,255,255,.1);border-radius:10px;padding:7px 12px">
+          <div style="font-size:1.25em;font-weight:900;color:${ultConv?_catCol(Object.keys(JD).find(k=>(JD[k].label||k)===ultConv.label)):'#fff'};line-height:1">${ultConv?ultConv.label:'—'}</div>
+          <div style="font-size:.56em;color:rgba(255,255,255,.5);text-transform:uppercase;letter-spacing:.08em;margin-top:3px">Categoría</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px">
+        ${[{v:totConv,l:'Convocatorias'},{v:comps.length,l:'Torneos'},{v:ptsTor,l:'PJ en torneos'}].map(s=>`<div style="background:rgba(255,255,255,.08);border-radius:8px;padding:8px 4px;text-align:center">
+          <div style="font-size:1.2em;font-weight:900;color:#fff;line-height:1">${s.v}</div>
+          <div style="font-size:.58em;color:rgba(255,255,255,.5);margin-top:2px;font-weight:700">${s.l}</div>
+        </div>`).join('')}
+      </div>
     </div>
-    ${compsHtml}
-    ${compsOtrasHtml}
-    ${convHtml}
-    ${mayorLink?`<div style="margin-top:16px">${mayorLink}</div>`:''}
+    <div style="padding:14px 16px 28px"><div class="jx">
+      ${sec('Datos',datosHtml)}
+      ${sec('Juveniles',juvHtml,jb?`${jb.total} PJ${jb.totalG?' · '+jb.totalG+' G':''}`:'')}
+      ${sec('Torneos oficiales',torOfHtml)}
+      ${sec('Amistosos y seguimiento',torOtHtml)}
+      ${sec('Convocatorias',convHtml,totConv?`${totConv}`:'')}
+      ${mayorLink?`<div>${mayorLink}</div>`:''}
+    </div></div>
   `;
   overlay.style.display = 'flex';
-  requestAnimationFrame(()=>{ overlay.querySelector('#juv-detail-sheet').style.transform='translateY(0)'; });
+  document.body.style.overflow='hidden';
 }
 function _closeJuvDetail(){
   const o = document.getElementById('juv-detail-overlay');
   if(o) o.style.display='none';
+  document.body.style.overflow='';
 }
 
 const _POS_CYCLE=['POR','DEF','MED','DEL'];
