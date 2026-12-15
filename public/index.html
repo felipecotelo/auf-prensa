@@ -10249,8 +10249,12 @@ function _covGetRec(wk,cat){
 const COV_AUTO_DESDE='2026-11-09';
 // Torneos en el exterior en los que la categoría no tiene convocatorias semanales (Felipe, 05/11/2026: «una vez que empiece el Mundial no va a haber convocatorias semanales»).
 // Mundial Sub-17 Qatar: 19/11 al 13/12/2026. Una semana lunes–domingo [ini,fin] cuenta si cruza ese rango.
-const REC_SIN_CONV_TORNEO={sub17:{desde:'2026-11-19',hasta:'2026-12-13',nombre:'Mundial Sub-17'},sub16:{desde:'2026-12-09',hasta:'2026-12-13',nombre:'Copa UC (Chile)'}};
-function _recEnTorneo(cat,ini,fin){ const t=REC_SIN_CONV_TORNEO[cat]; return !!t&&fin>=t.desde&&ini<=t.hasta; }
+// Fin de temporada (Felipe, 15/12/2026): con la Copa UC terminó el año para la sub-16 (vuelve en enero ya como sub-17); sub-17 y sub-15 también cerraron. Solo la sub-20 sigue (hasta el Sudamericano).
+// Receso hasta el 31/12: desde la semana del 4/1 vuelven a ofrecerse en la cadena del jueves (si todavía no entrenan, se desmarcan ahí).
+// Cada categoría puede tener varios períodos (lista).
+const REC_SIN_CONV_TORNEO={sub17:[{desde:'2026-11-19',hasta:'2026-12-13',nombre:'Mundial Sub-17'},{desde:'2026-12-14',hasta:'2026-12-31',nombre:'terminó el año, vuelve en enero',receso:true}],sub16:[{desde:'2026-12-09',hasta:'2026-12-13',nombre:'Copa UC (Chile)'},{desde:'2026-12-14',hasta:'2026-12-31',nombre:'terminó el año, vuelve en enero como sub-17',receso:true}],sub15:[{desde:'2026-12-14',hasta:'2026-12-31',nombre:'terminó el año, vuelve en enero',receso:true}]};
+function _recTorneoDe(cat,ini,fin){ const t=REC_SIN_CONV_TORNEO[cat]; return (Array.isArray(t)?t:(t?[t]:[])).find(x=>fin>=x.desde&&ini<=x.hasta)||null; }
+function _recEnTorneo(cat,ini,fin){ return !!_recTorneoDe(cat,ini,fin); }
 function _covSugerencia(wk,cat){
   if(wk<COV_AUTO_DESDE) return null;
   const fin=new Date(wk+'T12:00:00'); fin.setDate(fin.getDate()+6);
@@ -10273,7 +10277,7 @@ function _covSugerencia(wk,cat){
     }
   });
   if(entr) return {estado:'cubrible',txt:'Entrena '+entr.dias.toLowerCase()+' en el Complejo'};
-  if(!viaje&&_recEnTorneo(cat,wk,wkFin)) viaje=true;
+  const _tor=_recTorneoDe(cat,wk,wkFin); if(!viaje&&_tor&&!_tor.receso) viaje=true; // en receso no es «exterior»: es sin entrenamiento
   return viaje?{estado:'exterior',txt:'En el exterior · no aplica'}:{estado:'sin',txt:'Sin entrenamiento · sin cobertura'};
 }
 // Lo cargado a mano gana: si ya hay cualquier dato (o se eligió «Cubrir igual»), la sugerencia no bloquea la fila.
@@ -11123,6 +11127,7 @@ function _recExtraDerivados(){
      ['chat|local-mex|armar-diseno','Armar el diseño del amistoso de la Local vs. México','Para publicarlo a las 12h · jueves 28/1, 20h local (23h UY), Estadio Corregidora','2026-12-15','09:00','Local',{grupo:'chat|local-mex|diseno',orden:1}],
      ['chat|local-mex|publicar-diseno','Publicar el diseño del amistoso de la Local vs. México','Anuncio oficial · jueves 28/1, 20h local (23h UY), Estadio Corregidora, Querétaro','2026-12-15','12:00','Local',{grupo:'chat|local-mex|diseno',orden:2}],
      ['chat|local-mex|erratas-nota','Corregir las erratas de la nota de la Local vs. México en auf.org.uy','Proyecto, Ancheta, «se prepara para», «tanto… como», «fútbol uruguayo» y «como visitante»','2026-12-15','16:20','Local'],
+     ['chat|ct-2027|cuerpos-tecnicos','Chequear el cuerpo técnico con el que arranca cada categoría en 2027','No necesariamente el de 2026 · la sub-16 vuelve como sub-17 · cargarlos en Estructura','2027-01-04','10:00','Juveniles'],
      ['chat|sub20-chi|fotografos','Chequear fotógrafos para los amistosos sub-20 vs. Chile','Martes 15 y jueves 17, 10h, Complejo Celeste','2026-12-14','09:00','Sub-20']].forEach(([id,titulo,detalle,vence,hora,etiqueta,cad])=>{
       const mn=manual[id]||{};
       out.push({id,titulo,detalle,vence,hora,etiqueta,...(cad?{grupo:cad.grupo,orden:cad.orden,secuencial:true}:{}),hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
@@ -11340,7 +11345,7 @@ function _recConvJuevesDerivados(){
       if(!cats.length) return;
       const grupo=`convs|${T}`, m1=manual[`convs|act|${T}`]||{}, m2=manual[`convs|ent|${T}`]||{};
       out.push({id:`convs|act|${T}`,titulo:'Consultar la actividad de juveniles de la semana que viene',detalle:sem,vence:T,hora:'10:00',etiqueta:'Juveniles',secuencial:true,grupo,orden:1,hecho:!!m1.hecho,hechoEn:m1.hecho?m1.hechoEn:null});
-      const fuera=_REC_CONVJ_CATS.filter(([k])=>!cats.some(c=>c[0]===k)).map(([k,lbl])=>lbl+': '+REC_SIN_CONV_TORNEO[k].nombre);
+      const fuera=_REC_CONVJ_CATS.filter(([k])=>!cats.some(c=>c[0]===k)).map(([k,lbl])=>lbl+': '+((_recTorneoDe(k,lun,dom)||{}).nombre||''));
       out.push({id:`convs|ent|${T}`,convEnt:T,derivado:true,titulo:'Marcar qué categorías entrenan la semana que viene',detalle:sem+' · tocá las que entrenan y tildá'+(fuera.length?' · '+fuera.join(' · '):''),vence:T,hora:'10:00',etiqueta:'Juveniles',secuencial:true,grupo,orden:2,hecho:!!m2.hecho,hechoEn:m2.hecho?m2.hechoEn:null});
       if(!m2.hecho) return; // los pasos 3 y 4 recién cuando Felipe marcó quién entrena
       const marc=_recConvMarcadas(T,manual);
