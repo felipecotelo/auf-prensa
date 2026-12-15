@@ -10800,7 +10800,7 @@ const _REC_NOMBRES_PILA=/^(Ignacio|Felipe|Martín|José|Pablo|Manuel|Andrés|Emi
 function _recInformeDisTxt(m,T){
   try{
     const st=((m.lineup||{}).starters)||{}; if(m.gLocal==null||m.gRival==null||Object.values(st).filter(Boolean).length<11) return '';
-    const pool=(T&&T.convocados)||[], num=n=>{ const p=pool.find(x=>x.nom===n); return p&&p.num!=null&&p.num!==''?p.num+'.':''; };
+    const pool=(T&&T.convocados)||[], nums=(m.lineup||{}).nums||{}, num=n=>{ const p=pool.find(x=>x.nom===n); if(p&&p.num!=null&&p.num!=='') return p.num+'.'; return nums[n]!=null&&nums[n]!==''?nums[n]+'.':''; };
     const corto=n=>{ n=(window.JUV_NOMBRE_PLACA||{})[n]||(window.JUV_NOMBRE_MOSTRAR||{})[n]||n; const w=String(n).trim().split(/\s+/); if(w.length<2) return n; let r=w.slice(1); if(r.length>1&&_REC_NOMBRES_PILA.test(r[0])) r=r.slice(1); return w[0][0]+'. '+r.join(' '); };
     const cap=(m.lineup||{}).captain||'', fila=n=>num(n)+corto(n)+(n===cap?' (C)':'');
     const slots=(FORMATIONS[(m.lineup||{}).formation||'4-3-3']||FORMATIONS['4-3-3']).filter(s=>st[s.id]).slice().sort((a,b)=>(b.y-a.y)||(b.x-a.x));
@@ -10892,7 +10892,7 @@ function _recPartidosDerivados(){
           // Partidos juveniles televisados (Felipe, 10/12/2026: «como va por TV, comunicamos alineación»): `m.porTV` o la fecha en `tvFechas` del torneo.
           // «Publicar alineación» el día del partido, 1:30h antes del inicio (mismo criterio que tv4 de AUFtv).
           const _TT=(m.torneo&&(window.TORNEOS_AMISTOSOS||{})[m.torneo])||{};
-          if(D===TODAY||D===_recSumarDias(TODAY,1)) if(m.porTV||(_TT.tvFechas||[]).includes(D)){
+          if(D===TODAY||D===_recSumarDias(TODAY,1)) if(!m.soloInforme&&!_TT.soloInforme&&(m.porTV||(_TT.tvFechas||[]).includes(D))){
             const ida='alipub|'+uid, ma=manual[ida]||{}, _th=(String(m.hora||'').match(/(\d{1,2}):(\d{2})/));
             let _ph='12:00'; if(_th){ const mi=Math.max(parseInt(_th[1],10)*60+parseInt(_th[2],10)-90,0); _ph=String(Math.floor(mi/60)).padStart(2,'0')+':'+String(mi%60).padStart(2,'0'); }
             out.push({id:ida,titulo:'Publicar alineación de '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+hora+' · va por TV · 1:30h antes',vence:D,hora:_ph,etiqueta:metaCat(cat),importante:true,secuencial:true,grupo:'alitv|'+uid,orden:1,
@@ -10913,8 +10913,9 @@ function _recPartidosDerivados(){
           out.push({id,titulo:'Cargar resultado final '+(m.compId==='wc17-2026'?'':'e informe ')+lbl+' a la app',detalle:'Partido '+D.split('-').reverse().join('/')+' · al terminar · resultado, titulares, capitán, DT, ingresos y goles',vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,...(D>='2026-12-04'?{secuencial:true,grupo:'post|'+uid,orden:1}:{}),
             hecho:completa||!!mn.hecho,hechoEn:(!completa&&mn.hecho)?mn.hechoEn:null});
           // Torneos con `soloInforme` (Copa UC, Felipe 9/12/2026): «Mandar a hacer informe» con el texto para el diseñador listo para copiar (_recInformeDisTxt).
-          const _TI=(m.torneo&&(window.TORNEOS_AMISTOSOS||{})[m.torneo])||null;
-          if(_TI&&_TI.soloInforme){ const idi='infdis|'+uid, mi=manual[idi]||{}, _ct=_recInformeDisTxt(m,_TI);
+          // También por partido suelto: `m.soloInforme` (sub-20 vs. Chile 15/12, Felipe 14/12/2026: «no vamos a publicar alineación, solo informe post partido»).
+          const _TI=(m.torneo&&(window.TORNEOS_AMISTOSOS||{})[m.torneo])||(m.soloInforme?{soloInforme:true}:null);
+          if(_TI&&(_TI.soloInforme||m.soloInforme)){ const idi='infdis|'+uid, mi=manual[idi]||{}, _ct=_recInformeDisTxt(m,_TI);
             out.push({id:idi,titulo:'Mandar a hacer informe '+lbl,detalle:'Partido '+D.split('-').reverse().join('/')+' · copiá la data para el diseñador',...(_ct?{copiar:_ct}:{}),vence:_vF,hora:_hF,etiqueta:metaCat(cat),alVencer:true,secuencial:true,grupo:'post|'+uid,orden:1.5,
               hecho:!!mi.hecho,hechoEn:mi.hecho?mi.hechoEn:null}); }
           const idp='pub|'+uid, mp=manual[idp]||{};
@@ -10928,7 +10929,7 @@ function _recPartidosDerivados(){
           // Amistosos juveniles que NO van por AUFtv (Felipe, 30/10/2026): pedir el video de los goles → mandar a hacer el clip para redes → publicarlo.
           // No salen si ya se sabe que Uruguay no hizo goles (0 a favor).
           // Torneos con `soloInforme` (Copa UC, Felipe 9/12/2026): de sus partidos solo se publica el informe post-partido; no van los clips de goles.
-          const _soloInf=!!(m.torneo&&((window.TORNEOS_AMISTOSOS||{})[m.torneo]||{}).soloInforme);
+          const _soloInf=!!m.soloInforme||!!(m.torneo&&((window.TORNEOS_AMISTOSOS||{})[m.torneo]||{}).soloInforme);
           if(!_soloInf && D>='2026-10-29' && !m.compId && !m.oficial && (D>='2026-12-04' ? (m.gLocal!=null && Number(m.gLocal)>0) : !(m.gLocal!=null && Number(m.gLocal)===0))){ // rige desde el 29/10/2026 (lo anterior ya se resolvió); desde el 4/12/2026, solo con el resultado cargado y goles de Uruguay
             const _gd='Partido '+D.split('-').reverse().join('/')+' · amistoso sin AUFtv'+((m.gLocal!=null&&m.gRival!=null)?' · '+m.gLocal+'–'+m.gRival:'');
             [['gol1','Pedir video '+_recGolDe(m)+' ('+lbl+')',30],['gol2','Mandar a hacer clip para redes '+_recGolDe(m)+' ('+lbl+')',90],['gol3','Publicar clip '+_recGolDe(m)+' ('+lbl+')',180]].forEach(([k,tit,mm])=>{
