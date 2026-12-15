@@ -44421,7 +44421,7 @@ window._openJuvSP = function(cat, year, matchId, leg, slotId, posLabel){
     // jugaron pero no llegaron a la lista final, así que se usa comp.preparacion
     // (pool amplio, con los dorsales de esa etapa) en vez de comp.convocados.
     const comp = m.compId ? COMP_DATA[m.compId] : (window._juvAmistPoolCompId ? COMP_DATA[window._juvAmistPoolCompId] : null);
-    const compPool = _matchTorneoPool(m) || (m.compId ? comp?.convocados : _compPrepPool(comp));
+    const compPool = _matchTorneoPool(m, cat) || (m.compId ? comp?.convocados : _compPrepPool(comp));
     if(compPool && compPool.length){
       compPool.forEach(j=>{
         const k = _norm(j.nom);
@@ -45253,7 +45253,7 @@ window._torneosPendientesHtml=function(cat,year,list){
 // competencia (ej. Pioneros de Albion citó 20 jugadores concretos, aparte de los
 // 28 del Microciclo 01 del Sudamericano Sub-17 2027). Si el partido pertenece a
 // uno de esos torneos, ese pool puntual manda sobre el de la competencia.
-function _matchTorneoPool(m){
+function _matchTorneoPool(m, cat){
   if(!m) return null;
   // Partido que se juega con la convocatoria de UNA semana puntual (ej. amistosos de la semana): m.poolConv es el
   // comienzo del título de esa convocatoria en el ciclo ("Microciclo 05 · lunes a viernes · 19-23 oct 2026").
@@ -45267,6 +45267,7 @@ function _matchTorneoPool(m){
     }
   }
   { const _T=window.TORNEOS_AMISTOSOS&&window.TORNEOS_AMISTOSOS[m.torneo]; if(_T&&(_T.convocados||[]).length) return _T.convocados; }
+  { const _cs=_juvConvSemana(m, cat); if(_cs) return _cs; }
   if(m.torneo==='Pioneros de Albion' && typeof PIONEROS_ALBION_2026!=='undefined') return PIONEROS_ALBION_2026.convocados;
   // Gira a España oct 2026 (Suecia/Bélgica/Polonia) — no es un torneo con
   // convocatoria propia aparte como Pioneros de Albion, son amistosos dentro
@@ -45288,6 +45289,18 @@ function _matchTorneoPool(m){
       }
     }
   }
+  return null;
+}
+// Amistoso juvenil sin convocatoria propia (Felipe, 15/12/2026: «en pizarra SOLO pueden aparecer los CONVOCADOS de esta semana»):
+// el plantel de la Pizarra es la convocatoria de la categoría cuyas fechas cubren el día del partido, sin las bajas (`baja:true`).
+// Entre ellos, los que no tienen número en el partido van en gris (pz-pl-nojuega). Rige desde el 15/12/2026.
+function _juvConvSemana(m, cat){
+  try{
+    const D=String((m&&m.fecha)||'').slice(0,10); if(!cat||cat==='fifamayor'||!D||D<'2026-12-15'||m.compId||m.oficial||typeof JUVENILES==='undefined') return null;
+    for(const ad of Object.values((JUVENILES[cat]||{}).anos||{})){
+      for(const c of (ad.convocatorias||[])){ const r=_convRango(c.fecha); if(r&&r[0]<=D&&D<=r[1]){ const js=(c.jugadores||[]).filter(j=>j&&j.nom&&!j.baja); if(js.length) return js; } }
+    }
+  }catch(_){}
   return null;
 }
 // Pool de jugadores para "Amistosos prep." de una competencia (comp): primero la
@@ -45380,7 +45393,7 @@ window._buildJuvAmistosos = function _buildJuvAmistosos(cat, year, color, catDat
     // competencia entera — así el plantel/dorsales del costado no mezclan
     // convocados de otra ventana que nunca jugaron ESTE partido.
     const _openMatch = list.find(x=>x.id===window._amistDetailOpen);
-    const compPool = filterCompId ? comp?.convocados : (_matchTorneoPool(_openMatch) || _compPrepPool(comp));
+    const compPool = filterCompId ? comp?.convocados : (_matchTorneoPool(_openMatch, cat) || _compPrepPool(comp));
     if(compPool && compPool.length){
       compPool.forEach(j=>{
         convSet.add(j.nom);
