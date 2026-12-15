@@ -2219,6 +2219,7 @@ table.gt tr.uy td:last-child{border-radius:0 12px 12px 0}
 .pz-pro .pz-pl-tit{background:rgba(56,189,248,.07);border-color:rgba(56,189,248,.3)}
 .pz-pro .pz-pl-sub{background:rgba(134,239,172,.07);border-color:rgba(134,239,172,.28)}
 .pz-pro .pz-pl-baja{opacity:.45;filter:grayscale(1);cursor:default}
+.pz-pro .pz-pl-nojuega{opacity:.45;filter:grayscale(1)}
 .pz-pro .pz-pl-num{flex:0 0 24px;width:24px!important;height:26px!important;box-sizing:border-box;padding:0!important;text-align:center;font-family:'Space Grotesk','Inter',sans-serif;font-size:11.5px!important;font-weight:700!important;color:rgba(239,243,248,.85)!important;background:rgba(255,255,255,.06)!important;border:1px solid rgba(255,255,255,.1)!important;border-radius:8px!important;outline:none}
 .pz-pro .pz-pl-num::placeholder{color:rgba(239,243,248,.3)}
 .pz-pro .pz-pl-num:focus{border-color:#009DD8!important;background:rgba(0,157,216,.12)!important}
@@ -44772,6 +44773,8 @@ function _buildJuvMatchPitch(m, leg, color, convocados, convPosMap, tarjetas, co
   // Fuera de la lista de 26 de ESTE partido (partidosData[].fueraLista, ej. Jaume y Damiani vs. Argentina): igual que los dados de baja, en gris y sin poder sumarlos.
   const fueraSetBench = new Set();
   try{ const _evB=(cat==='fifamayor'&&m.compId&&typeof _fifaEvOf==='function')?_fifaEvOf(m.compId):null; const _pdB=_evB&&(_evB.partidosData||[]).find(x=>x.rival===m.rival); ((_pdB&&_pdB.fueraLista)||[]).forEach(n=>{ fueraSetBench.add(n); bajaSetBench.add(n); }); }catch(_){}
+  // Juveniles (Felipe, 15/12/2026, sub-20 vs. Chile): si el partido ya tiene el plantel con dorsales (11 o más), los que no tienen número en ese partido no participan: van en gris, más opacos, pero se pueden sumar igual (poniéndoles número o tocándolos). Rige desde el 15/12/2026.
+  const _plantelDef = cat!=='fifamayor' && String(m.fecha||'').slice(0,10)>='2026-12-15' && Object.values(nums).filter(v=>v!=null&&v!=='').length>=11;
   const allChips = posOrder.map(pos=>{
     const pl = allByPos[pos]||[];
     if(!pl.length) return '';
@@ -44802,9 +44805,10 @@ function _buildJuvMatchPitch(m, leg, color, convocados, convPosMap, tarjetas, co
           const rst = isBajaBench?'baja':isTit?'tit':isSub?'sub':'';
           const canTap = !isBajaBench && !isTit;
           const cm = cardMap[nom];
-          return `<div class="pz-pl-r${rst?' pz-pl-'+rst:''}${canTap?' pz-pl-tap':''}"
+          const noJuega = _plantelDef && !isBajaBench && !isTit && !isSub && (nums[nom]==null||nums[nom]==='');
+          return `<div class="pz-pl-r${rst?' pz-pl-'+rst:''}${noJuega?' pz-pl-nojuega':''}${canTap?' pz-pl-tap':''}"
               ${canTap?`onclick="event.stopPropagation();_toggleJuvSub('${cat}','${year}',${m.id},${leg},'${nomEscQ}')"`:''}
-              title="${isBajaBench?(fueraSetBench.has(nom)?'Fuera de la lista de 26 para este partido':'Dado de baja — no disponible para este partido'):''}">
+              title="${isBajaBench?(fueraSetBench.has(nom)?'Fuera de la lista de 26 para este partido':'Dado de baja — no disponible para este partido'):noJuega?'No participa de este partido':''}">
             <input type="text" class="pz-pl-num" inputmode="numeric" pattern="[0-9]*" maxlength="2"
               value="${pNum||''}" placeholder="#"
               id="pinput-${m.id}${sfx}-${nomKey}"
