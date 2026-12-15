@@ -10922,6 +10922,21 @@ function _recPartidosDerivados(){
         const lbl=String(metaCat(cat)).replace(/^Sub-/,'sub-')+' vs. '+m.rival, uid=(m.id||(k+D+m.rival));
         const nStart=Object.values((m.lineup||{}).starters||{}).filter(Boolean).length, nMax=(m.compId==='mundial-sub15-2026')?8:11;
         const hora=m.hora?' · '+String(m.hora).replace(/(\d{1,2}:\d{2})(?!\d)\s*h*/g,'$1h'):'';
+        // Cobertura de partidos juveniles (Felipe, 15/12/2026): en cada partido se pregunta si cubrimos con fotógrafo y si cubrimos con audiovisual.
+        // Tildar = sí; «no» = no se cubrió (se da por resuelto). Con fotógrafo: «Publicar fotos» y «Enviar link a jugadores y staff»; con audiovisual: «Publicar video». Rige desde el 15/12/2026.
+        if(cat!=='fifamayor'&&cat!=='local'&&D>='2026-12-15'&&D<=TODAY&&D>=_recSumarDias(TODAY,-10)){
+          const _ch=(String(m.hora||'').match(/(\d{1,2}):(\d{2})\s*h?\s*\(UY\)/i)||String(m.hora||'').match(/(\d{1,2}):(\d{2})/));
+          const _cH=_ch?String(parseInt(_ch[1],10)).padStart(2,'0')+':'+_ch[2]:'', _cD='Partido '+D.split('-').reverse().join('/')+hora;
+          [['cobf','¿Cubrimos con fotógrafo '+lbl+'?',[['fotpub','Publicar fotos de '+lbl],['fotlink','Enviar link de las fotos a jugadores y staff de '+lbl]]],
+           ['cobav','¿Cubrimos con audiovisual '+lbl+'?',[['vidpub','Publicar video de '+lbl]]]].forEach(([k,tit,sig])=>{
+            const id=k+'|'+uid, mn=manual[id]||{};
+            out.push({id,titulo:tit+(mn.no?' · no':(mn.hecho?' · sí':'')),detalle:_cD+' · tildá si se cubrió; si no, «no»',vence:D,hora:_cH,sinHora:!_cH,etiqueta:metaCat(cat),alVencer:!!_cH,secuencial:true,grupo:id,orden:1,
+              hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
+            if(mn.hecho&&!mn.no){ const v=mn.hechoEn?new Date(mn.hechoEn).toLocaleDateString('en-CA'):D;
+              sig.forEach(([k2,t2])=>{ const i2=k2+'|'+uid, m2=manual[i2]||{};
+                out.push({id:i2,titulo:t2,detalle:_cD,vence:v,hora:'',sinHora:true,etiqueta:metaCat(cat),secuencial:true,grupo:id,orden:2,hecho:!!m2.hecho,hechoEn:m2.hecho?m2.hechoEn:null}); }); }
+          });
+        }
         // Partidos que van por AUFtv: circuito completo de seis recordatorios (clave), en lugar de los genéricos de alineación / ficha / informe
         if(m.auftv){
           const _tm=(String(m.hora||'').match(/(\d{1,2}):(\d{2})\s*h?\s*\(UY\)/i)||String(m.hora||'').match(/(\d{1,2}):(\d{2})/));
@@ -12108,6 +12123,7 @@ function _recNoAplicaBtn(r,hecho){
   if(r.convEnt&&!hecho){ const T=r.convEnt, marc=_recConvMarcadas(T); return `<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${_recConvSemana(T).cats.map(([k,lbl])=>{ const on=marc.includes(k); return `<button onclick="event.stopPropagation();window._recConvEntToggle('${T}','${k}')" title="${on?'Entrena: tocá para sacarla':'Tocá si entrena'}" style="border:1px solid #0EA5E9;background:${on?'#0EA5E9':'none'};color:${on?'#fff':'#0369A1'};cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 9px;white-space:nowrap">${on?'✓ ':''}${lbl}</button>`; }).join('')}</span>`; }
   if(/^convj\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id)}" onclick="window._recNoHay(this.dataset.id)" title="Esa semana no entrenan: se da por resuelto" style="border:1px solid #F59E0B;background:none;color:#B45309;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px">no hay</button>`;
   if(/^escr\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="window._recNoHay(this.dataset.id)" title="No lo voy a hacer: se saca de recordatorios" style="border:none;background:none;color:var(--hint);cursor:pointer;font-size:9.5px;font-weight:700;text-decoration:underline;padding:0 2px">cancelar</button>`;
+  if(/^(cobf|cobav)\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="window._recNoHay(this.dataset.id)" title="No se cubrió: se da por resuelto y no salen las publicaciones" style="border:none;background:none;color:var(--hint);cursor:pointer;font-size:9.5px;font-weight:700;text-decoration:underline;padding:0 2px">no</button>`;
   if(/^cubl\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="window._recNoHay(this.dataset.id)" title="No se cubrió: se da por resuelto y no salen las publicaciones" style="border:none;background:none;color:var(--hint);cursor:pointer;font-size:9.5px;font-weight:700;text-decoration:underline;padding:0 2px">no se cubrió</button>`;
   if(/^gol[123]\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="window._recNoFilmaron(this.dataset.id)" title="El partido no se filmó: se dan por resueltos los tres avisos de los goles" style="border:none;background:none;color:var(--hint);cursor:pointer;font-size:9.5px;font-weight:700;text-decoration:underline;padding:0 2px">no se filmaron</button>`;
   if(/^hito\|/.test(String(r.id))&&!hecho) return `<button data-id="${String(r.id).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}" onclick="event.stopPropagation();window._hitoDesestimar(this.dataset.id)" title="No es tan trascendente: lo saco y no lo vuelvo a sugerir" style="border:1px solid #94A3B8;background:none;color:#64748B;cursor:pointer;font-size:10px;font-weight:700;border-radius:999px;padding:2px 10px;white-space:nowrap">Desestimar</button>`;
