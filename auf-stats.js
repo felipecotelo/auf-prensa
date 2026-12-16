@@ -2,8 +2,10 @@
 // El servidor lee, de a una ficha y con pausa, los partidos y goles con la Mayor que publica auf.org.uy para cada jugador
 // con ficha (JUGADORES, campo `auf`) y guarda lo leído en Supabase (`auf4_auf_stats`). NO corrige nada: la app compara
 // esos números con los suyos y, si no coinciden, muestra «Revisar partidos de X» en Recordatorios. Lo cargado a mano manda.
-// Cuándo corre: 48 h después de cada partido de la Mayor (los de las Fechas FIFA cargadas en index.html: FIFASEP26,
-// FIFANOV26, FIFAMAR27…; auf.org.uy tarda ~48 h en actualizar) y, si no hubo partidos, una vez por mes.
+// Cuándo corre (Felipe, 15/12/2026; antes era cada 48 h tras un partido + una vez por mes): solo en Fecha FIFA de la Mayor
+// (FIFASEP26, FIFANOV26, FIFAMAR27… de index.html): 1) cuando aparece la lista de reservados, 2) cuando aparece la de
+// convocados, 3) el día antes de cada partido y 4) 48 h después de cada partido, repitiendo cada día hasta que auf.org.uy
+// tenga cargado ese partido (máx. 10 días). Fuera de las Fechas FIFA, una vez por semana.
 'use strict';
 
 const https = require('https');
@@ -12,7 +14,11 @@ const path = require('path');
 
 const KEY = 'auf4_auf_stats';
 const PAUSA_MS = 4000;                 // entre ficha y ficha (auf.org.uy: de a uno, sin ráfagas)
-const MES_MS = 30 * 24 * 3600 * 1000;  // control mensual aunque no haya partidos
+const DIA_MS = 24 * 3600 * 1000;
+const ANTES_MS = DIA_MS;               // chequeo previo: desde 24 h antes del partido
+const REINTENTO_MS = DIA_MS;           // si AUF todavía no cargó el partido, se vuelve a mirar al día siguiente
+const TOPE_MS = 10 * DIA_MS;           // y se deja de insistir a los 10 días
+const SEMANA_MS = 7 * DIA_MS;          // fuera de Fecha FIFA, una vez por semana
 const DESPUES_MS = 48 * 3600 * 1000;   // espera después de un partido
 const TICK_MS = 6 * 3600 * 1000;       // cada cuánto se fija si toca
 
@@ -45,19 +51,52 @@ function parsePartidosMayor(html) {
     while ((p = reP.exec(bloque))) {
       const hm = p[2].match(/\bhora:\s*'(\d{1,2}):(\d{2})'/);
       const h = hm ? hm[1].padStart(2, '0') + ':' + hm[2] : '23:00';
-      out.push({ ev: c[1], fecha: p[1], t: Date.parse(p[1] + 'T' + h + ':00-03:00') + 2 * 3600 * 1000 }); // fin aprox. del partido, hora de Uruguay
+      const ini = Date.parse(p[1] + 'T' + h + ':00-03:00');
+      out.push({ ev: c[1], fecha: p[1], ini, t: ini + 2 * 3600 * 1000 }); // t = fin aprox. del partido, hora de Uruguay
     }
   }
   return out.sort((a, b) => a.t - b.t);
 }
 
-// ¿Toca correr? Devuelve el motivo o null.
-function motivoCorrida(estado, partidos, ahora) {
+// Listas de cada Fecha FIFA: si ya están cargados los reservados (`reservados: {…}`) y los convocados (`finales: ['…']`).
+function parseListasMayor(html) {
+  const out = [], reC = /\nconst (FIFA[A-Z]{3}\d{2}) = \{/g;
+  let c;
+  while ((c = reC.exec(html))) {
+    const fin = html.indexOf('\n};', c.index);
+    const b = html.slice(c.index, fin < 0 ? c.index + 40000 : fin);
+    const desde = (b.match(/\n\s*desde:\s*'(\d{4}-\d{2}-\d{2})'/) || [])[1] || '';
+    const hasta = (b.match(/\n\s*hasta:\s*'(\d{4}-\d{2}-\d{2})'/) || [])[1] || '';
+    out.push({ ev: c[1], desde, hasta, reservados: /\n\s*reservados:\s*\{/.test(b), finales: /\n\s*finales:\s*\[\s*'/.test(b) });
+  }
+  return out;
+}
+
+// ¿Toca correr? Devuelve {motivo, hito} o null. `hito` se anota en el estado para no repetir; el de después del partido
+// (`post`) se anota recién cuando auf.org.uy ya tiene cargado ese partido (o a los 10 días).
+function motivoCorrida(estado, partidos, ahora, listas = []) {
   const ult = estado && estado.corrida && estado.corrida.fin ? Date.parse(estado.corrida.fin) : 0;
-  const pend = partidos.filter(p => p.t + DESPUES_MS <= ahora && p.t + DESPUES_MS > ult);
-  if (pend.length) return '48 h después del partido del ' + pend[pend.length - 1].fecha.split('-').reverse().join('/');
-  if (!ult) return 'primer control';
-  if (ahora - ult >= MES_MS) return 'control mensual';
+  const hechos = new Set((estado && estado.hitos) || []);
+  const hoy = new Date(ahora - 3 * 3600 * 1000).toISOString().slice(0, 10); // fecha de Uruguay
+  const ddmm = f => f.split('-').reverse().join('/');
+  for (const l of listas) {
+    if (!l.hasta || l.hasta < hoy) continue; // Fechas FIFA ya terminadas: nada para atrás
+    if (l.reservados && !hechos.has(l.ev + ':reservados')) return { motivo: 'lista de reservados (' + l.ev + ')', hito: l.ev + ':reservados' };
+    if (l.finales && !hechos.has(l.ev + ':convocados')) return { motivo: 'lista de convocados (' + l.ev + ')', hito: l.ev + ':convocados' };
+  }
+  for (const p of partidos) {
+    const k = p.ev + ':pre:' + p.fecha;
+    if (ahora >= p.ini - ANTES_MS && ahora < p.ini && !hechos.has(k)) return { motivo: 'antes del partido del ' + ddmm(p.fecha), hito: k };
+  }
+  for (const p of partidos) {
+    const k = p.ev + ':post:' + p.fecha;
+    if (hechos.has(k) || ahora < p.t + DESPUES_MS || ahora > p.t + TOPE_MS) continue;
+    if (ult && ahora - ult < REINTENTO_MS && ult >= p.t + DESPUES_MS) continue; // ya se miró hoy y AUF no lo tenía
+    return { motivo: '48 h después del partido del ' + ddmm(p.fecha), hito: k, fecha: p.fecha, tope: p.t + TOPE_MS };
+  }
+  const enFechaFifa = listas.some(l => l.desde && l.hasta && l.desde <= hoy && hoy <= l.hasta);
+  if (!ult) return { motivo: 'primer control' };
+  if (!enFechaFifa && ahora - ult >= SEMANA_MS) return { motivo: 'control semanal' };
   return null;
 }
 
@@ -117,7 +156,7 @@ function start(opts) {
   const guardar = est => sb('POST', '/rest/v1/sync_data?on_conflict=key', [{ key: KEY, value: JSON.stringify(est), updated_at: new Date().toISOString() }], 'resolution=merge-duplicates,return=minimal');
 
   let corriendo = false;
-  async function correr(motivo) {
+  async function correr(motivo, m = {}) {
     if (corriendo) return { ok: false, error: 'ya está corriendo' };
     corriendo = true;
     try {
@@ -138,7 +177,11 @@ function start(opts) {
       }
       // Si una ficha falló esta vez, se conserva lo último que se leyó de ella (con su fecha).
       Object.entries((prev && prev.jug) || {}).forEach(([n, v]) => { if (!jug[n] && fichas.some(f => f.nom === n)) jug[n] = v; });
-      const est = { v: 1, corrida: { inicio, fin: new Date().toISOString(), motivo, fichas: fichas.length, leidas: fichas.length - errores.length, errores: errores.slice(0, 40) }, jug };
+      // Hito cumplido: listas y previa siempre; después del partido, solo si auf.org.uy ya lo cargó (o pasó el tope).
+      const hitos = ((prev && prev.hitos) || []).slice(-200);
+      const cargado = !m.fecha || Object.values(jug).some(v => v.ult && v.ult >= m.fecha) || Date.now() > (m.tope || 0);
+      if (m.hito && cargado && !hitos.includes(m.hito)) hitos.push(m.hito);
+      const est = { v: 1, corrida: { inicio, fin: new Date().toISOString(), motivo, fichas: fichas.length, leidas: fichas.length - errores.length, errores: errores.slice(0, 40) }, jug, hitos };
       await guardar(est);
       console.log(`[auf-stats] listo: ${est.corrida.leidas}/${fichas.length} fichas leídas` + (errores.length ? ` · ${errores.length} con error` : ''));
       return { ok: true, leidas: est.corrida.leidas, fichas: fichas.length };
@@ -148,8 +191,8 @@ function start(opts) {
   async function tick() {
     try {
       const html = fs.readFileSync(indexPath, 'utf8');
-      const m = motivoCorrida(await leerEstado(), parsePartidosMayor(html), Date.now());
-      if (m) await correr(m);
+      const m = motivoCorrida(await leerEstado(), parsePartidosMayor(html), Date.now(), parseListasMayor(html));
+      if (m) await correr(m.motivo, m);
     } catch (e) { console.warn('[auf-stats] error:', e.message); }
   }
   setTimeout(tick, 3 * 60000);
@@ -157,4 +200,4 @@ function start(opts) {
   return { correr, estado: () => ({ corriendo }) };
 }
 
-module.exports = { start, parseFichas, parsePartidosMayor, motivoCorrida, parseFichaAuf, KEY };
+module.exports = { start, parseFichas, parsePartidosMayor, parseListasMayor, motivoCorrida, parseFichaAuf, KEY };

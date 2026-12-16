@@ -1648,8 +1648,8 @@ setInterval(runSyncDataBackup, BACKUP_INTERVAL_MS);
 try { require('./fifa-sync').start({ sbUrl: SB_URL, sbKey: SB_WRITE_KEY }); }
 catch (e) { console.warn('[fifa-sync] no se pudo iniciar:', e.message); }
 
-// ── Control de estadísticas de la Mayor contra auf.org.uy (1/12/2026, ver auf-stats.js): 48 h después de cada partido
-// de la Mayor y una vez por mes. Solo lee y guarda lo publicado en `auf4_auf_stats`; la app avisa si no coincide.
+// ── Control de estadísticas de la Mayor contra auf.org.uy (1/12/2026, ver auf-stats.js): en Fecha FIFA al salir
+// reservados y convocados, antes y 48 h después de cada partido (hasta que AUF lo cargue); fuera de Fecha FIFA, semanal. Solo lee y guarda lo publicado en `auf4_auf_stats`; la app avisa si no coincide.
 let aufStats = null;
 try { aufStats = require('./auf-stats').start({ sbUrl: SB_URL, sbKey: SB_WRITE_KEY }); }
 catch (e) { console.warn('[auf-stats] no se pudo iniciar:', e.message); }
