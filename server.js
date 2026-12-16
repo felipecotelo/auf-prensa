@@ -1680,13 +1680,36 @@ app.get('/api/alertas/suscribir', async (req, res) => {
   res.json({ ok: true, topic: t, web: 'https://ntfy.sh/' + t, app: 'ntfy://ntfy.sh/' + t, prueba });
 });
 
+// ── Noticias de los convocados de la Mayor + DT (16/12/2026, ver noticias-convocados.js): pestaña «Noticias» de la app ──
+let noticias = null;
+try {
+  noticias = require('./noticias-convocados').start({
+    jugClub: async () => { const rows = JSON.parse(await sbRequest('GET', '/rest/v1/sync_data?key=eq.auf4_jugclub&select=value') || '[]'); return rows[0] ? JSON.parse(rows[0].value) : {}; },
+    leer: async key => { const rows = JSON.parse(await sbRequest('GET', `/rest/v1/sync_data?key=eq.${encodeURIComponent(key)}&select=value`) || '[]'); return rows[0] ? JSON.parse(rows[0].value) : null; },
+    guardar: (key, val) => sbRequest('POST', '/rest/v1/sync_data?on_conflict=key', [{ key, value: JSON.stringify(val), updated_at: new Date().toISOString() }], 'resolution=merge-duplicates'),
+    base: 'https://baseceleste.up.railway.app',
+  });
+} catch (e) { console.warn('[noticias] no se pudo iniciar:', e.message); }
+app.get('/api/noticias', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (!noticias) return res.json({ ok: false, items: [] });
+  try { res.json({ ok: true, ...(await noticias.datos()) }); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+// Actualizar a mano (botón de la pestaña): con la protección activa, solo con sesión; como mucho cada 10 minutos
+app.post('/api/noticias/actualizar', async (req, res) => {
+  const cfg = auth.config(); const s = auth.verificar(cfg.secret, req.get('X-AUF-Session'));
+  if (cfg.enforce && !s) return res.status(401).json({ ok: false, error: 'Sin sesión' });
+  if (!noticias) return res.json({ ok: false, error: 'No está activo' });
+  res.json(await noticias.manual());
+});
+
 // ── Escrituras a Supabase desde la app, vía servidor (con sesión; ver auth.js) ──
 // La app ya no escribe directo con la clave pública: manda acá y el servidor escribe con la secreta.
 app.post('/api/sb/sync', async (req, res) => {
   try {
     const { key, value } = req.body || {};
     if (typeof key !== 'string' || !key || key.length > 200 || typeof value !== 'string') return res.status(400).json({ ok: false, error: 'key/value inválidos' });
-    if (key.startsWith(BACKUP_PREFIX)) return res.status(403).json({ ok: false, error: 'clave reservada' });
+    if (key.startsWith(BACKUP_PREFIX) || key.startsWith('srv_')) return res.status(403).json({ ok: false, error: 'clave reservada' });
     // Los links (quién entra a qué) solo los toca el dueño
     if (key === 'auf4_links' && req.aufSession && req.aufSession.r !== 'owner') return res.status(403).json({ ok: false, error: 'Solo el dueño puede cambiar los links' });
     await sbRequest('POST', '/rest/v1/sync_data?on_conflict=key', [{ key, value, updated_at: new Date().toISOString() }], 'resolution=merge-duplicates');
