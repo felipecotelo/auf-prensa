@@ -1227,7 +1227,11 @@ const _fmDiaCache = {};
 async function fotmobDia(ymd) {
   const c = _fmDiaCache[ymd]; if (c && (Date.now() - c.ts) < 120000) return c.data;
   const raw = await fetchText(`https://www.fotmob.com/api/data/matches?date=${ymd}&timezone=America%2FMontevideo&ccode3=URY`);
-  const data = JSON.parse(raw).leagues || [];
+  // FotMob bloquea al servidor respondiendo JSON sin partidos (p. ej. {"code":"TURNSTILE_SILENT"} con 403): eso NO es «no hay partidos».
+  // Antes se tomaba como lista vacía y nunca se usaba el respaldo de 365scores, así que «Partidos de hoy» quedó vacío (Liverpool-Bournemouth, 16/12/2026).
+  const j = JSON.parse(raw);
+  if (!Array.isArray(j.leagues) || !j.leagues.length) throw new Error('FotMob sin partidos' + (j.code ? ' (' + j.code + ')' : ''));
+  const data = j.leagues;
   _fmDiaCache[ymd] = { ts: Date.now(), data };
   return data;
 }
