@@ -1223,18 +1223,6 @@ function _resMatch(appClub, appCc, fmName, fmCc) {
   const cands = [appClub, ...(_RES_CLUB_ALIAS[_resNorm(appClub)] || [])];
   return cands.some(c => _resMatch1(c, appCc, fmName, fmCc));
 }
-const _fmDiaCache = {};
-async function fotmobDia(ymd) {
-  const c = _fmDiaCache[ymd]; if (c && (Date.now() - c.ts) < 120000) return c.data;
-  const raw = await fetchText(`https://www.fotmob.com/api/data/matches?date=${ymd}&timezone=America%2FMontevideo&ccode3=URY`);
-  // FotMob bloquea al servidor respondiendo JSON sin partidos (p. ej. {"code":"TURNSTILE_SILENT"} con 403): eso NO es «no hay partidos».
-  // Antes se tomaba como lista vacía y nunca se usaba el respaldo de 365scores, así que «Partidos de hoy» quedó vacío (Liverpool-Bournemouth, 16/12/2026).
-  const j = JSON.parse(raw);
-  if (!Array.isArray(j.leagues) || !j.leagues.length) throw new Error('FotMob sin partidos' + (j.code ? ' (' + j.code + ')' : ''));
-  const data = j.leagues;
-  _fmDiaCache[ymd] = { ts: Date.now(), data };
-  return data;
-}
 // Detalle de un partido (FotMob): marcador, estadio, árbitro, eventos (goles con asistencia, tarjetas, cambios con lesión) y alineaciones.
 // La web lo usa para seguir a los jugadores reservados: si fue titular o entró, en qué minuto salió, goles/asistencias, tarjetas, lesión.
 const _fmDetCache = {};
@@ -1289,6 +1277,8 @@ async function _365Dia(ymd) {
   const c = _365DiaCache[ymd]; if (c && (Date.now() - c.ts) < 120000) return c.data;
   const dia = `${ymd.slice(6, 8)}/${ymd.slice(4, 6)}/${ymd.slice(0, 4)}`;
   const j = JSON.parse(await fetchText(`${_365_BASE}/games/allscores/?${_365_QS}&startDate=${dia}&endDate=${dia}&sports=1&showOdds=false`));
+  // Un día sin ningún partido en el mundo no existe: lista vacía = fuente bloqueada o caída, nunca «no hay partidos» (16/12/2026).
+  if (!Array.isArray(j.games) || !j.games.length) throw new Error('365scores sin partidos para ' + dia);
   const paises = Object.fromEntries((j.countries || []).map(x => [x.id, x]));
   const comps = Object.fromEntries((j.competitions || []).map(x => [x.id, x]));
   const data = (j.games || []).map(m => {
@@ -1332,39 +1322,21 @@ app.get('/api/partidos-reservados', async (req, res) => {
     const clubs = String(req.query.clubs || '').split(';;').map(x => x.trim()).filter(Boolean).slice(0, 80).map(x => { const [n, cc] = x.split('~'); return { n, cc: (cc || '').toLowerCase() }; });
     if (!fechas.length || !clubs.length) return res.json({ ok: true, partidos: [] });
     const out = [];
+    // Fuente única: 365scores (Felipe, 16/12/2026). FotMob bloquea al servidor (401 desde el 2/12, Turnstile después) y dos veces dejó
+    // «Partidos de hoy» vacío en silencio. Si 365 falla, el endpoint responde error (502) y la app avisa: nunca «no hay partidos».
     for (const f of fechas) {
-      let leagues = null;
-      try { leagues = await fotmobDia(f.replace(/-/g, '')); } catch (e) { leagues = null; }
-      if (!leagues) {
-        (await _365Dia(f.replace(/-/g, ''))).forEach(({ m, liga, lid, cc }) => {
-          const hit = [m.homeCompetitor, m.awayCompetitor].map(t => ({ t, c: clubs.find(c => _resMatch(c.n, c.cc, (t && t.name) || '', cc)) })).filter(x => x.c);
-          if (!hit.length) return;
-          const H = m.homeCompetitor || {}, A = m.awayCompetitor || {}, est = _365Estado(m);
-          const sc = v => (v == null || v < 0 || est === 'prog') ? null : Math.round(v);
-          out.push({
-            fecha: m.startTime ? new Date(m.startTime).toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' }) : f,
-            utc: m.startTime ? new Date(m.startTime).toISOString() : null, liga, lid, ccode: cc, id: '365_' + m.id,
-            home: H.name, homeId: '365_' + H.id, away: A.name, awayId: '365_' + A.id, gh: sc(H.score), ga: sc(A.score),
-            estado: est, minuto: est === 'vivo' ? (m.gameTimeDisplay || '') : '', clubs: hit.map(x => x.c.n), fuente: '365',
-          });
-        });
-        continue;
-      }
-      leagues.forEach(l => (l.matches || []).forEach(m => {
-        const st = m.status || {};
-        const hit = [['home', m.home], ['away', m.away]].map(([lado, t]) => ({ lado, t, c: clubs.find(c => _resMatch(c.n, c.cc, (t && t.name) || '', l.ccode)) })).filter(x => x.c);
+      (await _365Dia(f.replace(/-/g, ''))).forEach(({ m, liga, lid, cc }) => {
+        const hit = [m.homeCompetitor, m.awayCompetitor].map(t => ({ t, c: clubs.find(c => _resMatch(c.n, c.cc, (t && t.name) || '', cc)) })).filter(x => x.c);
         if (!hit.length) return;
-        const ud = st.utcTime ? new Date(st.utcTime) : null;
-        const dia = ud ? ud.toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' }) : f;
+        const H = m.homeCompetitor || {}, A = m.awayCompetitor || {}, est = _365Estado(m);
+        const sc = v => (v == null || v < 0 || est === 'prog') ? null : Math.round(v);
         out.push({
-          fecha: dia, utc: st.utcTime || null, liga: l.name || '', lid: l.primaryId || l.id || null, ccode: l.ccode || '', id: m.id,
-          home: m.home && m.home.name, homeId: m.home && m.home.id, away: m.away && m.away.name, awayId: m.away && m.away.id,
-          gh: m.home && m.home.score, ga: m.away && m.away.score,
-          estado: st.cancelled ? 'susp' : st.finished ? 'fin' : (st.started || st.ongoing) ? 'vivo' : 'prog',
-          minuto: String((st.liveTime && st.liveTime.short) || '').replace(/[‎‏]/g, ''),
-          clubs: hit.map(x => x.c.n),
+          fecha: m.startTime ? new Date(m.startTime).toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' }) : f,
+          utc: m.startTime ? new Date(m.startTime).toISOString() : null, liga, lid, ccode: cc, id: '365_' + m.id,
+          home: H.name, homeId: '365_' + H.id, away: A.name, awayId: '365_' + A.id, gh: sc(H.score), ga: sc(A.score),
+          estado: est, minuto: est === 'vivo' ? (m.gameTimeDisplay || '') : '', clubs: hit.map(x => x.c.n), fuente: '365',
         });
-      }));
+      });
     }
     out.sort((a, b) => String(a.utc).localeCompare(String(b.utc)));
     res.json({ ok: true, partidos: out });

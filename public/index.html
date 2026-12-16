@@ -11213,6 +11213,10 @@ function _recExtraDerivados(){
         });
       });
     });
+    // Alarma de «Partidos de hoy» de reservados (Felipe, 16/12/2026): ver _resSaludCheck.
+    const sal=_resSaludMal();
+    if(sal){ const id='res-salud|'+TODAY, mn=manual[id]||{};
+      out.push({id,titulo:'Revisar «Partidos de hoy»: no trae los partidos de reservados',detalle:sal.falla?'La fuente (365scores) no responde: la lista de partidos de los clubes de reservados puede estar incompleta':`No trae ningún partido de los ${sal.nClubs} clubes seguidos en los últimos 3 días: puede estar caída la fuente`,vence:TODAY,hora:'09:00',etiqueta:'Mayor',importante:true,hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null}); }
   }catch(e){ console.warn('recordatorios extra:',e); }
   return out;
 }
@@ -12449,6 +12453,20 @@ function _resReservados(){
   return out;
 }
 function _resNomCorto(nom){ const t=String(nom).trim().split(/\s+/); if(t.length<2) return nom; const ap=t.length>=3&&/^(de|da|di|del|la|los)$/i.test(t[1])?t.slice(1).join(' '):t[t.length-1]; return t[0][0]+'. '+ap; }
+// Alarma de «Partidos de hoy» (Felipe, 16/12/2026: «necesito poder confiar en la app»). Dos veces la fuente se cayó en silencio y la app decía
+// «no hay partidos» con reservados jugando. Una vez por hora se miran los últimos 3 días: si la fuente falla, o no trae NINGÚN partido de los
+// clubes seguidos en 3 días, queda `auf4_res_salud` y sale un recordatorio (`_recExtraDerivados`) en vez de dar por buena la lista vacía.
+async function _resSaludCheck(qc,nClubs){
+  try{
+    let s=null; try{ s=JSON.parse(localStorage.getItem('auf4_res_salud')||'null'); }catch(_){}
+    if(s&&s.dia===TODAY&&Date.now()-s.ts<3600000) return;
+    const fechas=[_recSumarDias(TODAY,-2),_recSumarDias(TODAY,-1),TODAY];
+    let falla=false, n=0;
+    try{ const r=await fetch('/api/partidos-reservados?fechas='+fechas.join(',')+qc,{cache:'no-store'}); const d=r.ok?await r.json():null; if(!d||!d.ok) falla=true; else n=(d.partidos||[]).length; }catch(_){ falla=true; }
+    localStorage.setItem('auf4_res_salud',JSON.stringify({dia:TODAY,ts:Date.now(),falla,vacio:!falla&&n===0&&nClubs>=10,nClubs}));
+  }catch(_){}
+}
+function _resSaludMal(){ try{ const s=JSON.parse(localStorage.getItem('auf4_res_salud')||'null'); return s&&s.dia===TODAY&&(s.falla||s.vacio)?s:null; }catch(_){ return null; } }
 async function _resPartidosLoad(force){
   try{
     const fechas=[TODAY,_recSumarDias(TODAY,1)];
@@ -12458,9 +12476,11 @@ async function _resPartidosLoad(force){
     if(!force&&!cache&&ls&&ls.fecha===TODAY&&Date.now()-ls.ts<5*60000&&(ls.partidos||[]).every(x=>x.lid)){ window._resPartidos=ls; return true; }
     const res=_resReservados(); if(!res.length) return false;
     const clubs=[...new Map(res.map(r=>[r.club,r])).values()].map(r=>r.club+(r.cc?'~'+r.cc:''));
-    const r=await fetch('/api/partidos-reservados?fechas='+fechas.join(',')+'&clubs='+encodeURIComponent(clubs.join(';;')),{cache:'no-store'});
-    if(!r.ok) return false;
-    const d=await r.json(); if(!d||!d.ok) return false;
+    const qc='&clubs='+encodeURIComponent(clubs.join(';;'));
+    _resSaludCheck(qc,clubs.length);
+    let d=null; try{ const r=await fetch('/api/partidos-reservados?fechas='+fechas.join(',')+qc,{cache:'no-store'}); if(r.ok) d=await r.json(); }catch(_){}
+    if(!d||!d.ok){ window._resFalla=true; return true; }
+    window._resFalla=false;
     window._resPartidos={fecha:TODAY,ts:Date.now(),partidos:d.partidos||[]};
     try{ localStorage.setItem('auf4_res_partidos',JSON.stringify(window._resPartidos)); }catch(_){}
     return true;
@@ -12688,7 +12708,7 @@ function _futDockRender(){
         <span style="font-size:10px;font-weight:700;letter-spacing:.08em;color:#7DD3FC;border:1px solid #0EA5E966;border-radius:999px;padding:2px 9px">${items.length}</span>
         <button onclick="try{localStorage.setItem('fut-dock-min-'+TODAY,'1')}catch(_){};_futDockRender()" title="Minimizar" style="border:none;background:none;color:var(--hint);cursor:pointer;font-size:14px;padding:0 2px">—</button>
       </div>
-    </div>${filas||`<div style="border:1px dashed var(--border);border-radius:12px;padding:16px 12px;margin-top:10px;text-align:center;font-size:12.5px;line-height:1.4;color:var(--muted)"><i class="ti ti-ball-football" style="display:block;font-size:20px;margin-bottom:6px;opacity:.6"></i>Hoy no hay partidos de la Selección, de la Liga ni de reservados.</div>`}${mananaHtml}${hayVivo?`<div style="text-align:center;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:9px 0 1px">Se actualiza solo</div>`:''}`;
+    </div>${filas||`<div style="border:1px dashed var(--border);border-radius:12px;padding:16px 12px;margin-top:10px;text-align:center;font-size:12.5px;line-height:1.4;color:var(--muted)"><i class="ti ti-ball-football" style="display:block;font-size:20px;margin-bottom:6px;opacity:.6"></i>${(window._resFalla||_resSaludMal())?'Hoy no hay partidos de la Selección ni de la Liga. <b style="color:#FCD34D">Los de reservados no se pudieron revisar</b>: la fuente no responde o no trae datos.':'Hoy no hay partidos de la Selección, de la Liga ni de reservados.'}</div>`}${mananaHtml}${hayVivo?`<div style="text-align:center;font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:9px 0 1px">Se actualiza solo</div>`:''}`;
   }
   if(!old) document.body.appendChild(d);
 }
