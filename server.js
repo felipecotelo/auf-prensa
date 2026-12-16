@@ -1693,17 +1693,7 @@ try {
 app.get('/api/noticias', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   if (!noticias) return res.json({ ok: false, items: [] });
-  const cfg = auth.config(); const s = auth.verificar(cfg.secret, req.get('X-AUF-Session'));
-  try { res.json({ ok: true, ...(await noticias.datos(!cfg.enforce || !!s)) }); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
-});
-// Grupo de WhatsApp al que lleva el botón «WhatsApp» (solo el dueño lo cambia)
-app.post('/api/noticias/grupo', async (req, res) => {
-  const cfg = auth.config(); const s = auth.verificar(cfg.secret, req.get('X-AUF-Session'));
-  if (cfg.enforce && (!s || s.r !== 'owner')) return res.status(401).json({ ok: false, error: 'Solo el dueño' });
-  const url = String((req.body || {}).url || '').trim();
-  if (url && !/^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]{10,40}$/.test(url)) return res.status(400).json({ ok: false, error: 'Tiene que ser un link de invitación de WhatsApp (https://chat.whatsapp.com/…)' });
-  if (!noticias) return res.json({ ok: false, error: 'No está activo' });
-  res.json(await noticias.grupo(url));
+  try { res.json({ ok: true, ...(await noticias.datos()) }); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
 });
 // Actualizar a mano (botón de la pestaña): con la protección activa, solo con sesión; como mucho cada 10 minutos
 app.post('/api/noticias/actualizar', async (req, res) => {

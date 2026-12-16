@@ -257,9 +257,7 @@ function start({ jugClub, leer, guardar, base }) {
   setInterval(tick, 10 * 60 * 1000);
 
   return {
-    datos: async (conGrupo) => { await cargar(); const ahora = new Date(); let fifa = false; try { fifa = enFechaFifa(html(), ahora); } catch (e) {} return { grupo: conGrupo ? (datos.grupo || '') : undefined, act: datos.act, proxima: proximo(ahora, fifa), fechaFifa: fifa, corriendo, items: datos.items, corridas: (datos.corridas || []).slice(0, 5) }; },
-    // Link de invitación del grupo «Noticias de Selección» (lo carga Felipe en la pestaña; no va en el repo, que es público)
-    grupo: async url => { await cargar(); datos.grupo = url; await guardar(KEY, datos); return { ok: true }; },
+    datos: async () => { await cargar(); const ahora = new Date(); let fifa = false; try { fifa = enFechaFifa(html(), ahora); } catch (e) {} return { act: datos.act, proxima: proximo(ahora, fifa), fechaFifa: fifa, corriendo, items: datos.items, corridas: (datos.corridas || []).slice(0, 5) }; },
     manual: async () => { if (Date.now() - ultimoManual < 10 * 60 * 1000) return { ok: false, error: 'Se actualizó hace menos de 10 minutos' }; ultimoManual = Date.now(); correr('manual'); return { ok: true, arranco: true }; },
   };
 }
