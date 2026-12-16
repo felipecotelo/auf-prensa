@@ -49279,7 +49279,8 @@ function renderPrensa(){
   const actTxt=iso=>{ if(!iso) return 'todavía no se actualizó'; const y=ymdMvd(iso), hoy=ymdMvd(Date.now()); return (y===hoy?'hoy ':diaTxt(y).toLowerCase()+' ')+horaMvd(iso); };
   const apellido=n=>{ const p=String(n).split(' '); return p.length>2&&/^(de|del|la)$/i.test(p[p.length-2])?p.slice(-2).join(' '):p[p.length-1]; };
   // Texto para WhatsApp: título en negrita (WhatsApp) + medio + link (WhatsApp arma la vista previa con el link)
-  const waTxt=n=>`*${n.titulo}*${n.rumor?' _(sin confirmar)_':''}${n.descartado?' _(descartado)_':''}\n${n.medio}\n${n.url}`;
+  // Copiar = solo el link de la nota (Felipe, 16/12/2026: «que me copie el link a la noticia, nada más»); WhatsApp arma la vista previa
+  const waTxt=n=>n.url;
 
   function css(){
     if(document.getElementById('nw-css')) return;
@@ -49336,18 +49337,20 @@ function renderPrensa(){
       <div class="nw-sub">${d?`Actualizado ${esc(actTxt(d.act))} · próxima ${esc(_hFmt(d.proxima||''))}${d.fechaFifa?' · Fecha FIFA: cada 3 h':''}`:'Cargando…'}</div></div>
       <button class="nw-btn" onclick="window._noticiasActualizar(this,'${elId}')" title="Buscar notas nuevas ahora"><i class="ti ti-refresh"></i><span>Actualizar</span></button></div>`;
     if(!d){ el.innerHTML=`<div class="nw-wrap">${head}</div>`; return; }
+    const grupoUI=d.grupo===undefined?'':`<div class="nw-sub" style="margin:-4px 0 10px"><i class="ti ti-brand-whatsapp" style="color:#4ADE80"></i> ${d.grupo?'El botón WhatsApp copia el link y abre el grupo Noticias de Selección':'Falta el link del grupo Noticias de Selección'} · <a href="#" onclick="event.preventDefault();window._noticiasGrupoEditar('${elId}')" style="color:var(--cel2)">${d.grupo?'cambiar':'cargarlo'}</a></div>
+      <div id="nw-grupo-${elId}" style="display:none;gap:7px;margin:0 0 12px"><input id="nw-grupo-in-${elId}" value="${esc(d.grupo||'')}" placeholder="https://chat.whatsapp.com/…" style="flex:1;min-width:0;padding:8px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#fff;font-size:13px;outline:none"><button class="nw-btn" onclick="window._noticiasGrupoGuardar('${elId}')">Guardar</button></div>`;
     const items=d.items||[];
     if(_nwFiltro && !items.some(n=>n.nom===_nwFiltro)) _nwFiltro='';
     const cuenta={}; items.forEach(n=>{ cuenta[n.nom]=(cuenta[n.nom]||0)+1; });
     const chips=`<div class="nw-chips"><button class="nw-chip${_nwFiltro?'':' on'}" onclick="window._noticiasFiltro('','${elId}')">Todas<b>${items.length}</b></button>`+
       Object.keys(cuenta).sort((a,b)=>cuenta[b]-cuenta[a]||a.localeCompare(b)).map(nom=>`<button class="nw-chip${_nwFiltro===nom?' on':''}" data-n="${esc(nom)}" onclick="window._noticiasFiltro(this.dataset.n,'${elId}')">${esc(apellido(nom))}<b>${cuenta[nom]}</b></button>`).join('')+`</div>`;
     const lista=items.filter(n=>!_nwFiltro||n.nom===_nwFiltro);
-    if(!lista.length){ el.innerHTML=`<div class="nw-wrap">${head}<div class="nw-vacio">${d.act?'No hay notas de los convocados en los últimos días.':'La primera búsqueda sale en el próximo horario (o tocá «Actualizar»).'}</div></div>`; return; }
+    if(!lista.length){ el.innerHTML=`<div class="nw-wrap">${head}${grupoUI}<div class="nw-vacio">${d.act?'No hay notas de los convocados en los últimos días.':'La primera búsqueda sale en el próximo horario (o tocá «Actualizar»).'}</div></div>`; return; }
     const ultima=d.act;
     const porDia={}; lista.forEach(n=>{ const k=ymdMvd(n.t); (porDia[k]=porDia[k]||[]).push(n); });
     const cuerpo=Object.keys(porDia).sort().reverse().map(k=>{
       const ns=porDia[k];
-      return `<div class="nw-dia"><span>${esc(diaTxt(k))} · ${ns.length}</span><button class="nw-btn" data-ids="${esc(ns.map(n=>n.id).join('\n'))}" onclick="window._noticiasCopiarVarias(this)"><i class="ti ti-copy"></i>Copiar todas</button></div>`+
+      return `<div class="nw-dia"><span>${esc(diaTxt(k))} · ${ns.length}</span><button class="nw-btn" data-ids="${esc(ns.map(n=>n.id).join('\n'))}" onclick="window._noticiasCopiarVarias(this)"><i class="ti ti-copy"></i>Copiar links</button></div>`+
       ns.map(n=>{
         const cls=n.descartado?' desc':n.rumor?' rumor':'';
         const nueva=ultima && n.tAdd && Math.abs(Date.parse(n.tAdd)-Date.parse(ultima))<3*3600e3 && Date.now()-Date.parse(n.tAdd)<12*3600e3;
@@ -49359,23 +49362,29 @@ function renderPrensa(){
             <a class="nw-h" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.titulo)}</a>
             <div class="nw-meta">${esc(n.medio)} · ${esc(horaMvd(n.t))}${tamb}</div>
             <div class="nw-acc">
-              <button class="nw-btn" data-id="${esc(n.id)}" onclick="window._noticiasCopiar(this)"><i class="ti ti-copy"></i>Copiar</button>
-              <a class="nw-btn wa" href="https://wa.me/?text=${encodeURIComponent(waTxt(n))}" target="_blank" rel="noopener"><i class="ti ti-brand-whatsapp"></i>WhatsApp</a>
+              <button class="nw-btn" data-id="${esc(n.id)}" onclick="window._noticiasCopiar(this)"><i class="ti ti-copy"></i>Copiar link</button>
+              <a class="nw-btn wa" href="${d.grupo?esc(d.grupo):'https://wa.me/?text='+encodeURIComponent(waTxt(n))}" target="_blank" rel="noopener" data-id="${esc(n.id)}" onclick="window._noticiasWa(this)" title="${d.grupo?'Copia el link y abre el grupo Noticias de Selección: pegalo y mandalo':'Elegí el chat en WhatsApp'}"><i class="ti ti-brand-whatsapp"></i>WhatsApp</a>
             </div>
           </div></div>`;
       }).join('');
     }).join('');
-    el.innerHTML=`<div class="nw-wrap">${head}${chips}${cuerpo}</div>`;
+    el.innerHTML=`<div class="nw-wrap">${head}${grupoUI}${chips}${cuerpo}</div>`;
   }
 
   function copiar(btn,t){
-    const ok=()=>{ const h=btn.innerHTML; btn.classList.add('ok'); btn.innerHTML='<i class="ti ti-check"></i>Copiado'; try{ toast('Copiado, listo para pegar en WhatsApp'); }catch(_){} setTimeout(()=>{ btn.classList.remove('ok'); btn.innerHTML=h; },1800); };
+    const ok=()=>{ const h=btn.innerHTML; btn.classList.add('ok'); btn.innerHTML='<i class="ti ti-check"></i>Copiado'; try{ toast('Link copiado'); }catch(_){} setTimeout(()=>{ btn.classList.remove('ok'); btn.innerHTML=h; },1800); };
     const viejo=()=>{ const ta=document.createElement('textarea'); ta.value=t; ta.style.cssText='position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); ok(); }catch(_){} ta.remove(); };
     try{ if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok,viejo); else viejo(); }catch(_){ viejo(); }
   }
   const porId=id=>((_nwData&&_nwData.items)||[]).find(n=>n.id===id);
   window._noticiasCopiar=btn=>{ const n=porId(btn.dataset.id); if(n) copiar(btn,waTxt(n)); };
-  window._noticiasCopiarVarias=btn=>{ const ns=btn.dataset.ids.split('\n').map(porId).filter(Boolean); if(ns.length) copiar(btn,ns.map(waTxt).join('\n\n')); };
+  window._noticiasCopiarVarias=btn=>{ const ns=btn.dataset.ids.split('\n').map(porId).filter(Boolean); if(ns.length) copiar(btn,ns.map(waTxt).join('\n')); };
+  // Con grupo cargado: copia el link de la nota y abre el grupo (WhatsApp no deja abrir un grupo con el texto ya escrito)
+  window._noticiasWa=btn=>{ const n=porId(btn.dataset.id); if(!n||!(_nwData&&_nwData.grupo)) return; try{ navigator.clipboard.writeText(n.url); }catch(_){} try{ toast('Link copiado: pegalo en el grupo'); }catch(_){} };
+  window._noticiasGrupoEditar=elId=>{ const box=document.getElementById('nw-grupo-'+elId); if(box) box.style.display=box.style.display==='none'?'flex':'none'; };
+  window._noticiasGrupoGuardar=async elId=>{ const inp=document.getElementById('nw-grupo-in-'+elId); const url=(inp&&inp.value||'').trim();
+    let j={}; try{ const r=await fetch('/api/noticias/grupo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})}); j=await r.json(); }catch(_){}
+    try{ toast(j.ok?(url?'Grupo guardado':'Grupo borrado'):(j.error||'No se pudo guardar')); }catch(_){} if(j.ok){ _nwData.grupo=url; pintar(elId); } };
   window._noticiasFiltro=(nom,elId)=>{ _nwFiltro=nom; pintar(elId); };
   window._noticiasActualizar=async(btn,elId)=>{
     btn.disabled=true; btn.innerHTML='<i class="ti ti-loader-2"></i><span>Buscando…</span>';

@@ -39,16 +39,23 @@ const ALIAS = {
   'Nicolás De La Cruz': ['Nicolás de la Cruz', 'Nico de la Cruz'],
   'Mathías Olivera': ['Mathías Olivera', 'Matías Olivera'],
   'Cristopher Fiermarín': ['Cristopher Fiermarín', 'Fiermarín'],
-  'Ignacio de Arruabarrena': ['Ignacio de Arruabarrena', 'Arruabarrena'],
+  'Ignacio de Arruabarrena': ['Ignacio de Arruabarrena', 'Ignacio Arruabarrena', 'Nacho de Arruabarrena'],
 };
+// Homónimos conocidos (Felipe, 16/12/2026: «estás mezclando al DT de Boca con nuestro golero»): si la nota nombra a esto, no es él
+const HOMONIMOS = {
+  'Ignacio de Arruabarrena': /\b(vasco|rodolfo)\b/,
+};
+// Además, toda nota tiene que tener contexto: el club de la app o algo de la Selección (uruguayo, celeste, golero de la Selección…)
+const RE_CTX = /\b(urugua\w*|celeste|charrua\w*|seleccion uruguaya|auf|forlan)\b/;
+const GENERICAS = new Set('club futbol football real deportivo atletico calcio city sport sports clube balompie union united fc cf sc cr ca ssc rc se'.split(' '));
 
 // Sitios de hinchas, agregadores y redes (Felipe, 16/12/2026: «nada de sitios de hinchas»)
 const BLOQUEO = ['soydelrojo', 'vamosriver', 'planetaboca', 'lavozdeboca', 'hinchas', 'fanatico', 'todofichajes', 'fichajes.net', 'fichajes.com',
   '90min.com', 'sportskeeda', 'onefootball', 'newsnow', 'flipboard', 'pressreader', 'bolavip', 'redgol', 'facebook.com', 'x.com', 'twitter.com',
-  'instagram.com', 'tiktok.com', 'youtube.com', 'news.google.', 'bing.com', 'blogspot.', 'wordpress.com', 'medium.com'];
+  'instagram.com', 'tiktok.com', 'rousingthekop', 'fansided', 'thisisanfield', 'empireofthekop', 'anfieldwatch', 'sbnation', 'liverpool.com', 'madridistareal', 'managingmadrid', 'barcablaugranes', 'youtube.com', 'news.google.', 'bing.com', 'blogspot.', 'wordpress.com', 'medium.com'];
 const UY_HOSTS = ['tenfield.com', 'teledoce.com', 'montevideo.com.uy'];
 
-const RE_RUMOR = /\b(interes\w*|lo quiere|quiere a|quieren a|podria\w*|pretend\w*|negoci\w*|sonde\w*|candidat\w*|apunta a|en la mira|rumor\w*|oferta\w*|tras los pasos|seduce|suena|lo busca|buscan a)\b/;
+const RE_RUMOR = /\b(interes\w*|lo quiere|quiere a|quieren a|podria\w*|pretend\w*|negoci\w*|sonde\w*|candidat\w*|apunta a|en la mira|rumor\w*|oferta\w*|tras los pasos|seduce|suena|lo busca|buscan a|interesse|proposta|sondagem|interest\w*|linked|offer\w*|target\w*|eyeing|bid|rumou?r\w*|consider\w*|monitor\w*|keen)\b/;
 const RE_DESMENT = /\b(desmient\w*|descart\w*|no sera|no llegara|se cae|se cayo|cerro la puerta|no esta en venta|niega\w*|nego|no hay negociacion\w*|no hay oferta|sin chances)\b/;
 
 // ── Núcleo puro ─────────────────────────────────────────────────────────────
@@ -69,6 +76,16 @@ const claveUrl = u => { try { const x = new URL(u); return (x.hostname.replace(/
 function variantes(nom) { return ALIAS[nom] || [nom]; }
 function consulta(nom) { return variantes(nom).map(v => `"${v}"`).join(' OR '); }
 function nombra(nom, texto) { const t = ' ' + norm(texto) + ' '; return variantes(nom).some(v => t.includes(' ' + norm(v) + ' ')); }
+const clubTokens = club => norm(club).split(' ').filter(w => w.length >= 4 && !GENERICAS.has(w));
+// ¿La nota es de verdad sobre este convocado? Lo nombra, no es un homónimo conocido y tiene contexto (su club o la Selección)
+function esDeEl(p, texto) {
+  if (!nombra(p.nom, texto)) return false;
+  const t = norm(texto);
+  if (HOMONIMOS[p.nom] && HOMONIMOS[p.nom].test(t)) return false;
+  if (p.rol === 'dt') return true;
+  const w = ' ' + t + ' ';
+  return RE_CTX.test(t) || clubTokens(p.club).some(c => w.includes(' ' + c + ' '));
+}
 
 // RSS de Bing Noticias → [{titulo, desc, url, medio, t, img}]
 function parseBing(xml) {
@@ -93,7 +110,7 @@ function leerNota(html) {
   const ld = h.match(/"datePublished"\s*:\s*"([^"]+)"/); if (ld) cands.push(ld[1]);
   const tm = h.match(/<time[^>]+datetime=["']([^"']+)["']/i); if (tm) cands.push(tm[1]);
   let pub = null; for (const c of cands) { const t = Date.parse(c); if (c && !isNaN(t)) { pub = t; break; } }
-  return { pub, img: ent(meta('property', 'og:image')), canon: ent(meta('property', 'og:url')) };
+  return { pub, img: ent(meta('property', 'og:image')), canon: ent(meta('property', 'og:url')), ogdesc: ent(meta('property', 'og:description') || meta('name', 'description')) };
 }
 
 const etiquetas = (titulo, desc) => { const t = norm(titulo + ' ' + desc); const descartado = RE_DESMENT.test(t); return { descartado, rumor: !descartado && RE_RUMOR.test(t) }; };
@@ -152,7 +169,13 @@ function start({ jugClub, leer, guardar, base }) {
 
   async function cargar() {
     if (cargado) return; try { const v = await leer(KEY); if (v && Array.isArray(v.items)) datos = Object.assign(datos, v); } catch (e) { console.warn('[noticias] no se pudo leer:', e.message); }
-    cargado = true;
+    cargado = true; limpiar();
+  }
+  // Lo ya guardado se vuelve a pasar por los criterios vigentes (homónimos, sitios bloqueados): así una corrección limpia también lo viejo
+  function limpiar() {
+    const antes = datos.items.length;
+    datos.items = datos.items.filter(x => !bloqueado(x.url) && esDeEl({ nom: x.nom, club: x.club, rol: x.rol }, x.titulo + ' ' + x.desc + ' ' + (x.ctx || '')));
+    return antes - datos.items.length;
   }
 
   async function personas() {
@@ -184,11 +207,13 @@ function start({ jugClub, leer, guardar, base }) {
           if (nota.status === 404 || nota.status === 410) continue;
           const final = nota.url || n.url; if (/\/embed\//.test(final) || bloqueado(final)) continue;
           const info = nota.status === 200 ? leerNota(nota.body) : {};
+          const ctx = (info.ogdesc || '').slice(0, 500);
+          if (!esDeEl(p, n.titulo + ' ' + n.desc + ' ' + ctx)) continue;
           const t = (info.pub && info.pub <= ahora.getTime() + 3600e3) ? info.pub : n.t;
           if (ahora - t > VENTANA_MS) continue;
           const url = /^https?:\/\//.test(info.canon || '') && host(info.canon) === host(final) && !/\/embed\//.test(info.canon) ? info.canon : final;
           const medio = n.medio.replace(/\s+on MSN$/i, '') || host(url);
-          const item = { id: claveUrl(url), t: new Date(t).toISOString(), tAdd: ahora.toISOString(), nom: p.nom, rol: p.rol, club: p.club, titulo: n.titulo, desc: n.desc, medio, url, uy: esUY(url), img: (/^https:\/\//.test(info.img || '') ? info.img : '') || n.img, ...etiquetas(n.titulo, n.desc), tambien: [] };
+          const item = { id: claveUrl(url), t: new Date(t).toISOString(), tAdd: ahora.toISOString(), nom: p.nom, rol: p.rol, club: p.club, titulo: n.titulo, desc: n.desc, medio, url, uy: esUY(url), img: (/^https:\/\//.test(info.img || '') ? info.img : '') || n.img, ...etiquetas(n.titulo, n.desc), ctx, tambien: [] };
           // ¿Misma historia que una que ya está? Se suma como «también en»
           const gemela = datos.items.concat(nuevas).find(x => x.nom === p.nom && Math.abs(Date.parse(x.t) - t) < 48 * 3600e3 && parecido(x.titulo, item.titulo) >= 0.45);
           if (gemela) {
@@ -204,6 +229,7 @@ function start({ jugClub, leer, guardar, base }) {
           nuevas.push(item); tomadas++;
         }
       }
+      limpiar();
       const corte = ahora - GUARDA_MS;
       datos.items = nuevas.concat(datos.items).filter(x => Date.parse(x.t) >= corte).sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, 400);
       datos.vistos = [...vistos].slice(-4000);
@@ -231,9 +257,11 @@ function start({ jugClub, leer, guardar, base }) {
   setInterval(tick, 10 * 60 * 1000);
 
   return {
-    datos: async () => { await cargar(); const ahora = new Date(); let fifa = false; try { fifa = enFechaFifa(html(), ahora); } catch (e) {} return { act: datos.act, proxima: proximo(ahora, fifa), fechaFifa: fifa, corriendo, items: datos.items, corridas: (datos.corridas || []).slice(0, 5) }; },
+    datos: async (conGrupo) => { await cargar(); const ahora = new Date(); let fifa = false; try { fifa = enFechaFifa(html(), ahora); } catch (e) {} return { grupo: conGrupo ? (datos.grupo || '') : undefined, act: datos.act, proxima: proximo(ahora, fifa), fechaFifa: fifa, corriendo, items: datos.items, corridas: (datos.corridas || []).slice(0, 5) }; },
+    // Link de invitación del grupo «Noticias de Selección» (lo carga Felipe en la pestaña; no va en el repo, que es público)
+    grupo: async url => { await cargar(); datos.grupo = url; await guardar(KEY, datos); return { ok: true }; },
     manual: async () => { if (Date.now() - ultimoManual < 10 * 60 * 1000) return { ok: false, error: 'Se actualizó hace menos de 10 minutos' }; ultimoManual = Date.now(); correr('manual'); return { ok: true, arranco: true }; },
   };
 }
 
-module.exports = { start, parseBing, leerNota, nombra, consulta, etiquetas, parecido, turno, enFechaFifa, bloqueado, esUY };
+module.exports = { start, parseBing, leerNota, nombra, esDeEl, consulta, etiquetas, parecido, turno, enFechaFifa, bloqueado, esUY };
