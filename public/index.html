@@ -6674,7 +6674,25 @@ const LEYENDAS_FALLECIDOS = {
   'Pedro Rocha':            '2013-12-02',
   // Fallecidos que no son leyendas (solo marca «fallecido»; la leyenda sale de getLegends)
   'Mauricio Nanni':         '2026-03-09',
+  // Ex juveniles fallecidos (Wikipedia, misma fecha de nacimiento que la app; 17/12/2026)
+  'Williams Martínez':      '2021-07-17',
+  'Franco Acosta':          '2021-03-06',
 };
+// ¿Falleció? Une todas las fuentes de la app: fecha cargada (LEYENDAS_FALLECIDOS), marca a mano
+// (auf4_fallecido) y Transfermarkt de ex juveniles (JUV_CLUB_TM). → {fecha:'AAAA-MM-DD'|null} o null.
+function _fallecidoInfo(nom){
+  const f=LEYENDAS_FALLECIDOS[nom]||null;
+  const si=!!f||!!stor.get('auf4_fallecido',{})[nom]||(typeof _juvClubTM==='function'&&_juvClubTM(nom)?.estado==='Fallecido');
+  return si?{fecha:f}:null;
+}
+// «hace 5 años», «hace 9 meses», «hace 12 días» desde una fecha ISO (Felipe, 17/12/2026)
+function _haceTxt(iso){
+  const d=new Date(iso+'T12:00:00'), h=new Date(); if(isNaN(d)) return '';
+  let m=(h.getFullYear()-d.getFullYear())*12+(h.getMonth()-d.getMonth()); if(h.getDate()<d.getDate()) m--;
+  if(m>=12){ const a=Math.floor(m/12); return `hace ${a} ${a===1?'año':'años'}`; }
+  if(m>=1) return `hace ${m} ${m===1?'mes':'meses'}`;
+  const dd=Math.max(0,Math.round((h-d)/864e5)); return dd===0?'hoy':`hace ${dd} ${dd===1?'día':'días'}`;
+}
 const getMayorNac = () => { const stored=stor.get(KMayorNac,{}); return {...MAYOR_NAC_DEFAULT,...stored}; };
 
 // Fechas de nacimiento de jugadores juveniles (todas las generaciones conocidas)
@@ -8971,7 +8989,6 @@ function renderInicioHoySeleccion(dayOffset){
 
     // ── Cumpleaños ──────────────────────────────────────────────────────────
     const cumples=[];
-    const fallecidoMayorLS=stor.get('auf4_fallecido',{});
     const _lg=typeof getLegends==='function'?getLegends():new Set(), _lgK=new Set([..._lg].map(_nomKey));
     const legends={has:n=>_lg.has(n)||_lgK.has(_nomKey(n))}; // con o sin tilde es la misma persona (Bolívar/Bolivar Céspedes)
     // Un jugador puede estar cargado a la vez en JUGADORES (Mayor) y en el
@@ -8984,8 +9001,8 @@ function renderInicioHoySeleccion(dayOffset){
       Object.entries(JUGADORES).forEach(([nom,d])=>{
         const fn=mayorNacOvr[nom]||d?.fechaNac||(typeof MAYOR_NAC_DEFAULT!=='undefined'?MAYOR_NAC_DEFAULT[nom]:null);
         if(fn && fn.length>=10 && fn.slice(5,10)===mmdd){
-          const fallecido=(typeof LEYENDAS_FALLECIDOS!=='undefined'&&!!LEYENDAS_FALLECIDOS[nom])||!!fallecidoMayorLS[nom];
-          cumples.push({nom, edad:hoy.getFullYear()-parseInt(fn.slice(0,4)), tipo:legends.has(nom)?'Leyenda de la Mayor':(d.retirado?'Ex jugador de la Mayor':'Jugador de la Mayor'), fallecido, leyenda:legends.has(nom), onclick:`window._gnavGo('mayor','${_encJs(nom)}')`});
+          const _fi=_fallecidoInfo(nom), fallecido=!!_fi;
+          cumples.push({nom, edad:hoy.getFullYear()-parseInt(fn.slice(0,4)), tipo:legends.has(nom)?'Leyenda de la Mayor':(d.retirado?'Ex jugador de la Mayor':'Jugador de la Mayor'), fallecido, fallFecha:_fi?.fecha||null, leyenda:legends.has(nom), onclick:`window._gnavGo('mayor','${_encJs(nom)}')`});
           cumpleNames.add(_nomKey(nom));
         }
       });
@@ -9020,8 +9037,8 @@ function renderInicioHoySeleccion(dayOffset){
         juvNames.forEach(({fn,label},nom)=>{
           if(cumpleNames.has(_nomKey(nom))) return;
           if(fn.length>=10 && fn.slice(5,10)===mmdd){
-            const fallecido=!!fallecidoMayorLS[nom];
-            cumples.push({nom, edad:hoy.getFullYear()-parseInt(fn.slice(0,4)), tipo:'Selección Juveniles · '+label, fallecido, leyenda:legends.has(nom), onclick:`window._gnavGo?window._gnavGo('juveniles','${_encJs(nom)}'):showSection('juveniles')`});
+            const _fi=_fallecidoInfo(nom), fallecido=!!_fi;
+            cumples.push({nom, edad:hoy.getFullYear()-parseInt(fn.slice(0,4)), tipo:'Selección Juveniles · '+label, fallecido, fallFecha:_fi?.fecha||null, leyenda:legends.has(nom), onclick:`window._gnavGo?window._gnavGo('juveniles','${_encJs(nom)}'):showSection('juveniles')`});
             cumpleNames.add(_nomKey(nom));
           }
         });
@@ -9032,8 +9049,8 @@ function renderInicioHoySeleccion(dayOffset){
         if(cumpleNames.has(_nomKey(nom))) return;
         const fn=LOCAL_NAC_DATES[nom];
         if(fn && fn.length>=10 && fn.slice(5,10)===mmdd){
-          const fallecido=!!fallecidoMayorLS[nom];
-          cumples.push({nom, edad:hoy.getFullYear()-parseInt(fn.slice(0,4)), tipo:'Selección Local', fallecido, leyenda:legends.has(nom), onclick:`window._gnavGo('local','${_encJs(nom)}')`});
+          const _fi=_fallecidoInfo(nom), fallecido=!!_fi;
+          cumples.push({nom, edad:hoy.getFullYear()-parseInt(fn.slice(0,4)), tipo:'Selección Local', fallecido, fallFecha:_fi?.fecha||null, leyenda:legends.has(nom), onclick:`window._gnavGo('local','${_encJs(nom)}')`});
           cumpleNames.add(_nomKey(nom));
         }
       });
@@ -9050,7 +9067,8 @@ function renderInicioHoySeleccion(dayOffset){
         if(!nom||!fn||String(fn).length<10||!(_md===mmdd||(_md==='02-29'&&!_bis&&mmdd==='02-28'))) return; // nacidos el 29/2: en años no bisiestos, el 28/2
         const k=_sinApodo(nom); if(ya.has(k)) return; ya.add(k); cumpleNames.add(_nomKey(nom));
         const edad=hoy.getFullYear()-parseInt(String(fn).slice(0,4));
-        cumples.push({nom, edad, tipo, fallecido:!!fallecidoMayorLS[nom]||edad>100, leyenda:legends.has(nom), onclick});
+        const _fi=_fallecidoInfo(nom);
+        cumples.push({nom, edad, tipo, fallecido:!!_fi||edad>100, fallFecha:_fi?.fecha||null, leyenda:legends.has(nom), onclick});
       };
       if(typeof _fnacTodas==='function') _fnacTodas().forEach((fn,nom)=>{
         const enJuv=juvSet.has(_nomKey(nom));
@@ -9127,8 +9145,8 @@ function renderInicioHoySeleccion(dayOffset){
       <div data-cumple="${String(lkey).replace(/&/g,'&amp;').replace(/"/g,'&quot;')}"${_aplica?'':' data-noaplica="1"'} onclick="${c.onclick}" class="ih-match ih-bd${c.leyenda?' ley':''}" style="cursor:pointer">
         ${avatar}
         <div class="ih-mt">
-          <div class="ih-bdn" style="font-size:${isMob?'13px':'12.5px'};font-weight:700;color:${rowColor}">${c.nom}${leyendaBadge}${rolBadge}</div>
-          <div style="font-size:${isMob?'11px':'10.5px'};color:${subColor}">${c.fallecido?`hubiera cumplido ${c.edad} años ${rel}`:`${verboCumple} ${c.edad} años ${rel}`}</div>${saludoBtn?`<div class="ih-sal-l" style="margin-top:4px">${saludoBtn}</div>`:''}
+          <div class="ih-bdn" style="font-size:${isMob?'13px':'12.5px'};font-weight:700;color:${rowColor}">${c.nom}${leyendaBadge}${rolBadge}${c.fallecido?`<span class="ih-ley" style="border-color:rgba(148,163,184,.45);background:rgba(148,163,184,.12);color:#CBD5E1">† Fallecido</span>`:''}</div>
+          <div style="font-size:${isMob?'11px':'10.5px'};color:${subColor}">${c.fallecido?`hubiera cumplido ${c.edad} años ${rel}${c.fallFecha?` · <span style="display:inline;font-weight:700;color:${rowColor}">falleció ${_haceTxt(c.fallFecha)}</span> (${c.fallFecha.slice(8,10).replace(/^0/,'')}/${c.fallFecha.slice(5,7).replace(/^0/,'')}/${c.fallFecha.slice(0,4)})`:''}`:`${verboCumple} ${c.edad} años ${rel}`}</div>${saludoBtn?`<div class="ih-sal-l" style="margin-top:4px">${saludoBtn}</div>`:''}
           ${(()=>{ // pista sutil para el saludo: títulos ganados y números con la Mayor, en una línea chica (Felipe, 11/12/2026)
             const tx=typeof _titulosTexto==='function'?_titulosTexto(c.nom):'';
             const J=(typeof JUGADORES!=='undefined'&&JUGADORES[c.nom])||null, t=J&&J.total;
@@ -10118,7 +10136,6 @@ function renderInicioProximo(){
     }
     // Cumpleaños de leyendas y del plantel actual (no de toda la base histórica, para no llenar de ruido)
     const legends=typeof getLegends==='function'?getLegends():new Set();
-    const fallecidoMayorLS=stor.get('auf4_fallecido',{});
     const cumpleNombres=new Set(legends);
     const proxKeys=new Set(); // misma persona en Mayor y Juveniles (o con otra mayúscula): una sola vez
     if(typeof PLAYERS!=='undefined') PLAYERS.forEach(p=>cumpleNombres.add(p.name));
@@ -10128,7 +10145,7 @@ function renderInicioProximo(){
         if(d?.fechaNac && d.fechaNac.length>=10){
           proxKeys.add(_nomKey(nom));
           const fecha=nextOcurrencia(d.fechaNac.slice(5,10));
-          const fallecido=(typeof LEYENDAS_FALLECIDOS!=='undefined'&&!!LEYENDAS_FALLECIDOS[nom])||!!fallecidoMayorLS[nom];
+          const fallecido=!!_fallecidoInfo(nom);
           const edad=fecha.getFullYear()-parseInt(d.fechaNac.slice(0,4));
           candidatos.push({label:`Cumpleaños de ${nom}`+(fallecido?` (hubiera cumplido ${edad})`:` (${edad} años)`), fecha, cats:['mayor','cumple'], onclick:`window._gnavGo('mayor','${_encJs(nom)}')`});
         }
