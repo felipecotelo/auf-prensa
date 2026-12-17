@@ -92,12 +92,13 @@ function crear(getCfg) {
   router.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     const cfg = getCfg();
-    const token = cfg.token || '';
+    const token = String(cfg.token || '').trim().replace(/^Bearer\s+/i, '').replace(/^["']|["']$/g, '').trim();
     if (token.length < 24) return res.status(503).json({ ok: false, error: 'API de sync apagada (falta SYNC_TOKEN de 24+ caracteres)' });
     const ip = req.ip || (req.socket && req.socket.remoteAddress) || '?';
     if (bloqueada(ip)) return res.status(429).json({ ok: false, error: 'Demasiados intentos. Probá en 15 minutos.' });
-    const m = String(req.get('Authorization') || '').match(/^Bearer\s+(.+)$/);
-    const dado = m ? m[1].trim() : '';
+    // Acepta «Bearer <token>» o el token solo, sin espacios ni comillas sobrantes (17/12/2026).
+    const crudo = String(req.get('Authorization') || '').trim();
+    const dado = crudo.replace(/^Bearer\s+/i, '').trim().replace(/^["']|["']$/g, '').trim();
     const a = Buffer.from(sha256(dado)), b = Buffer.from(sha256(token));
     if (!dado || !crypto.timingSafeEqual(a, b)) { anotarFallo(ip); return res.status(401).json({ ok: false, error: 'Token inválido' }); }
     req.syncCfg = cfg;

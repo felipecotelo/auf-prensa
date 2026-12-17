@@ -6,6 +6,8 @@ const crypto   = require('crypto');
 const { loadCalendarDays } = require('./calendar-data');
 
 const app = express();
+// Railway pone un proxy adelante: así req.ip es la IP real (límite de intentos de /sync, 17/12/2026).
+app.set('trust proxy', 1);
 
 // Compresión (1/12/2026): la página pesa ~4 MB y viajaba sin comprimir en cada apertura;
 // comprimida baja a ~1 MB. Si el paquete no estuviera instalado, el servidor sigue igual.
@@ -24,7 +26,7 @@ app.use((req, res, next) => {
 // ── API de sync para los hilos (17/12/2026, ver sync-api.js) ───────────────────
 // Va antes de express.json: el PUT recibe el JSON como texto, tal cual, para que la huella (sha256) no cambie.
 // Tiene su propio token (SYNC_TOKEN); sin él queda apagada.
-app.use('/sync', require('./sync-api').crear(() => ({ token: process.env.SYNC_TOKEN || '', sbUrl: SB_URL, sbKey: SB_WRITE_KEY })));
+app.use('/sync', require('./sync-api').crear(() => ({ token: (process.env.SYNC_TOKEN || '').trim(), sbUrl: SB_URL, sbKey: SB_WRITE_KEY })));
 
 app.use(express.json({ limit: '50mb' }));
 
