@@ -12326,7 +12326,9 @@ function _partidosSeleccionHoy(){
         // En juego: por la hora de inicio (+75 min el Mundial Sub-15, +130 el resto) y, si FIFA ya dio marcador en vivo, con el resultado y el minuto
         const _lv=(window._mundLive||{})[String(m.fifaId||'')], _ahora=new Date(), _nowMin=_ahora.getHours()*60+_ahora.getMinutes(), _ini=min(m.hora), _dur=m.compId==='mundial-sub15-2026'?75:130;
         const _vivo=!fin&&_ini<9999&&_nowMin>=_ini&&_nowMin<=_ini+_dur&&!(_lv&&_lv.fin);
-        out.push({sel:true,compId:m.compId||'',ck:cat,eyebrow:{nom,det},rival:m.rival,hora:_horaCortaTxt(m.hora),min:_ini,gl:fin?+m.gLocal:(_vivo?(_lv?_lv.gl:0):null),gr:fin?+m.gRival:(_vivo?(_lv?_lv.gr:0):null),estado:fin?'fin':(_vivo?'vivo':'prog'),minTxt:_vivo?((_lv&&_lv.min)||(Math.max(1,_nowMin-_ini)+"'")):''});
+        // Sin FIFA en vivo (amistosos sin transmisión): el marcador sale de lo cargado a mano (Felipe, 17/12/2026): m.marcadorVivo {gl,gr} o, si no, los goles cargados en la Pizarra
+        const _gm=Object.values(m.goles||{}).reduce((a,b)=>a+(+b||0),0), _mvM=m.marcadorVivo||{}, _mv={gl:Math.max(_gm,+_mvM.gl||0),gr:+_mvM.gr||0};
+        out.push({sel:true,compId:m.compId||'',ck:cat,eyebrow:{nom,det},rival:m.rival,hora:_horaCortaTxt(m.hora),min:_ini,gl:fin?+m.gLocal:(_vivo?(_lv?_lv.gl:_mv.gl):null),gr:fin?+m.gRival:(_vivo?(_lv?_lv.gr:_mv.gr):null),estado:fin?'fin':(_vivo?'vivo':'prog'),minTxt:_vivo?((_lv&&_lv.min)||(Math.max(1,_nowMin-_ini)+"'")):''});
       });
     }
   }catch(_){}
