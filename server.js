@@ -6,6 +6,8 @@ const crypto   = require('crypto');
 const { loadCalendarDays } = require('./calendar-data');
 
 const app = express();
+// Railway pone un proxy adelante: así req.ip es la IP real (límite de intentos de /sync, 17/12/2026).
+app.set('trust proxy', 1);
 
 // Compresión (1/12/2026): la página pesa ~4 MB y viajaba sin comprimir en cada apertura;
 // comprimida baja a ~1 MB. Si el paquete no estuviera instalado, el servidor sigue igual.
@@ -20,6 +22,11 @@ app.use((req, res, next) => {
   if (req.method === 'OPTIONS') { res.sendStatus(200); return; }
   next();
 });
+
+// ── API de sync para los hilos (17/12/2026, ver sync-api.js) ───────────────────
+// Va antes de express.json: el PUT recibe el JSON como texto, tal cual, para que la huella (sha256) no cambie.
+// Tiene su propio token (SYNC_TOKEN); sin él queda apagada.
+app.use('/sync', require('./sync-api').crear(() => ({ token: (process.env.SYNC_TOKEN || '').trim(), sbUrl: SB_URL, sbKey: SB_WRITE_KEY })));
 
 app.use(express.json({ limit: '50mb' }));
 
@@ -1544,6 +1551,8 @@ const BACKUP_INTERVAL_MS = 30 * 60 * 1000;      // cada cuánto se revisa
 const BACKUP_MIN_GAP_MS  = 3 * 60 * 60 * 1000;  // mínimo entre respaldos con cambios
 const BACKUP_MAX_GAP_MS  = 24 * 60 * 60 * 1000; // un respaldo por día aunque no haya cambios detectados
 const BACKUP_KEEP = 240; // cantidad de respaldos que se guardan (igual que antes)
+const BACKUP_DIAS_MIN = 30; // y nunca menos de 30 días hacia atrás
+const { diaMvd, fechaRespaldo } = require('./sync-api');
 
 function sbRequest(method, urlPath, body, extraPrefer) {
   return new Promise((resolve, reject) => {
@@ -1576,6 +1585,8 @@ async function backupNeeded() {
   const enc = encodeURIComponent(BACKUP_PREFIX + '%');
   const last = JSON.parse(await sbRequest('GET', `/rest/v1/sync_data?select=key,updated_at&key=like.${enc}&order=key.desc&limit=1`) || '[]')[0];
   if (!last || !last.updated_at) return { ok: true, why: 'no hay respaldos' };
+  // Uno por día de Montevideo como mínimo (API de sync, 17/12/2026: /sync/respaldos lista por día).
+  if (diaMvd(last.updated_at) !== diaMvd(new Date().toISOString())) return { ok: true, why: 'primer respaldo del día' };
   const lastAt = Date.parse(last.updated_at);
   const age = Date.now() - lastAt;
   if (!(age >= 0)) return { ok: true, why: 'fecha del último respaldo inválida' };
@@ -1607,7 +1618,9 @@ async function runSyncDataBackup() {
 
     const rawBackupKeys = await sbRequest('GET', `/rest/v1/sync_data?select=key&key=like.${encodeURIComponent(BACKUP_PREFIX + '%')}`);
     const backupRows = JSON.parse(rawBackupKeys || '[]').sort((a, b) => a.key < b.key ? 1 : -1);
-    const toDelete = backupRows.slice(BACKUP_KEEP - 1);
+    // Nunca se poda un respaldo de los últimos 30 días (API de sync, 17/12/2026).
+    const corte = Date.now() - BACKUP_DIAS_MIN * 24 * 3600 * 1000;
+    const toDelete = backupRows.slice(BACKUP_KEEP - 1).filter(r => { const f = fechaRespaldo(r.key); return !f || Date.parse(f) < corte; });
     for (const r of toDelete) {
       await sbRequest('DELETE', `/rest/v1/sync_data?key=eq.${encodeURIComponent(r.key)}`);
     }
