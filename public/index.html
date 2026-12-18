@@ -11419,6 +11419,14 @@ function _juvUltimoEntreno(cat){
 //     Las que no marca no aparecen más. Una categoría en torneo (REC_SIN_CONV_TORNEO) no se ofrece; una con la convocatoria de esa semana ya cargada viene marcada.
 //  3) «Pedir la convocatoria de la sub-X» (convp|k|T): si la convocatoria vigente sigue entrenando después del jueves, sale recién el último día de entrenamiento. Se da por hecha sola si ya está cargada en la app.
 //  4) «Publicar la convocatoria de la semana que viene: sub-X» (convj|k|T, el id de siempre).
+// Convocatoria juvenil cargada que arranca entre ini y fin (fechas reales de la citación, con _convRango): [inicio, fin] o null.
+function _recConvReal(cat,ini,fin){
+  try{
+    const C=(typeof JUVENILES!=='undefined'&&JUVENILES[cat])?JUVENILES[cat]:null; if(!C) return null;
+    for(const a of Object.values(C.anos||{})) for(const c of (a.convocatorias||[])){ const r=_convRango(c.fecha); if(r&&r[0]>=ini&&r[0]<=fin&&(c.jugadores||[]).length) return [r[0],r[1]]; }
+  }catch(_){}
+  return null;
+}
 function _recConvSemana(T){ const lun=_recSumarDias(T,4), dom=_recSumarDias(T,10); return {lun,dom,cats:_REC_CONVJ_CATS.filter(([k])=>!_recEnTorneo(k,lun,dom))}; }
 function _recConvMarcadas(T,manual){
   const {lun,dom,cats}=_recConvSemana(T), mn=(manual||stor.get('auf4_rec_manual',{}))[`convs|ent|${T}`]||{}, el=Array.isArray(mn.cats)?mn.cats:[];
@@ -11445,14 +11453,17 @@ function _recConvJuevesDerivados(){
       if(!m2.hecho) return; // los pasos 3 y 4 recién cuando Felipe marcó quién entrena
       const marc=_recConvMarcadas(T,manual);
       cats.filter(([k])=>marc.includes(k)).forEach(([k,lbl])=>{
-        const g=`convc|${k}|${T}`, ult=_juvUltimoEntreno(k), vence=(ult&&ult>T&&ult<lun)?ult:T, cargada=_recConvCargada(k,lun,dom);
+        // Una citación que arranca antes del lunes (ej. el domingo 20/12, Felipe 18/12/2026) también es «la de la semana que viene»: se busca desde el viernes,
+        // y el detalle muestra sus fechas reales en vez del lunes a domingo genérico.
+        const real=_recConvReal(k,_recSumarDias(T,1),dom), semK=real?`Del ${f(real[0])} al ${f(real[1])}`:sem;
+        const g=`convc|${k}|${T}`, ult=_juvUltimoEntreno(k), vence=(ult&&ult>T&&ult<lun)?ult:T, cargada=!!real||_recConvCargada(k,lun,dom);
         const i3=`convp|${k}|${T}`, m3=manual[i3]||{}, h3=!!m3.hecho||cargada;
         // Si la vigente entrena después del jueves, la nueva sale recién al terminar el último entrenamiento (Calendar) y, si no, al día siguiente (Felipe, 09/12/2026).
         let hv='10:00'; if(vence>T){ try{ const en=(typeof _covEntrenosDe==='function'?_covEntrenosDe(k,vence):[]).filter(e=>e&&e.fin).sort((a,b)=>a.fin<b.fin?-1:1); if(en.length) hv=en[en.length-1].fin; }catch(_){} }
         const dsem=d=>['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][new Date(d+'T12:00:00').getDay()];
-        out.push({id:i3,titulo:`Pedir la convocatoria de la ${lbl.toLowerCase()}`,detalle:`${sem} · la manda Gerencia Deportiva`+(vence>T?` · la vigente entrena hasta el ${dsem(vence)} ${f(vence)}: sale con suerte ese día; si no, el ${dsem(_recSumarDias(vence,1))}`:''),vence,hora:hv,etiqueta:lbl,secuencial:true,grupo:g,orden:1,hecho:h3,hechoEn:h3?(m3.hechoEn||new Date().toISOString()):null});
+        out.push({id:i3,titulo:`Pedir la convocatoria de la ${lbl.toLowerCase()}`,detalle:`${semK} · la manda Gerencia Deportiva`+(vence>T?` · la vigente entrena hasta el ${dsem(vence)} ${f(vence)}: sale con suerte ese día; si no, el ${dsem(_recSumarDias(vence,1))}`:''),vence,hora:hv,etiqueta:lbl,secuencial:true,grupo:g,orden:1,hecho:h3,hechoEn:h3?(m3.hechoEn||new Date().toISOString()):null});
         const id=`convj|${k}|${T}`, mn=manual[id]||{};
-        out.push({id,titulo:`Publicar la convocatoria de la semana que viene: ${lbl.toLowerCase()}${mn.no?' · no hay':''}`,detalle:`${sem} · si al final no entrenan, tocá «no hay»`,vence,hora:hv,etiqueta:lbl,derivado:true,secuencial:true,grupo:g,orden:2,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
+        out.push({id,titulo:`Publicar la convocatoria de la semana que viene: ${lbl.toLowerCase()}${mn.no?' · no hay':''}`,detalle:`${semK} · si al final no entrenan, tocá «no hay»`,vence,hora:hv,etiqueta:lbl,derivado:true,secuencial:true,grupo:g,orden:2,hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
       });
     });
   }catch(e){ console.warn('recordatorios de convocatorias del jueves:',e); }
