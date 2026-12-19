@@ -6916,7 +6916,7 @@ const FAMILIA_PARES = [
   {a:'Alfonso Montero',       relA:'nieto de',   b:'Julio Montero Castillo', relB:'abuelo de'},
   {a:'Rodrigo Zalazar',       relA:'hijo de',    b:'José Luis Zalazar',  relB:'padre de'}, // Felipe, 10/12/2026
   {a:'Mauro Zalazar',         relA:'hijo de',    b:'José Luis Zalazar',  relB:'padre de'},
-  {a:'Mauro Zalazar',         relA:'hermano de', b:'Rodrigo Zalazar',    relB:'hermano de'},
+  {a:'Mauro Zalazar',         relA:'hermano de', b:'Rodrigo Zalazar',    relB:'hermano de'},  {a:'Juan Manuel Morales',   relA:'hijo de',    b:'Carlos María Morales', relB:'padre de'}, // Wikipedia + Transfermarkt, 19/12/2026
 ];
 const FAMILIA_JUGADORES = {};
 FAMILIA_PARES.forEach(({a,relA,b,relB})=>{
@@ -9062,6 +9062,9 @@ function renderInicioHoySeleccion(dayOffset){
       const _sinApodo=n=>_nomKey(String(n).replace(/\s*['"«“][^'"»”]+['"»”]\s*/g,' '));
       const ya=new Set([...cumpleNames].map(_sinApodo)); cumples.forEach(c=>ya.add(_sinApodo(c.nom)));
       const juvSet=new Set(); try{ Object.values(JUVENILES||{}).forEach(cd=>Object.values(cd.anos||{}).forEach(ad=>{ (ad.convocatorias||[]).forEach(c=>(c.jugadores||[]).forEach(j=>j&&j.nom&&juvSet.add(_nomKey(j.nom)))); (ad.lista||[]).forEach(j=>j&&j.nom&&juvSet.add(_nomKey(j.nom))); })); }catch(_){}
+      // Juveniles que solo figuran en un torneo (COMP_DATA, ej. Sudamericano Sub-17 2005): no están en JUVENILES ni en JUGADORES,
+      // así que el link «a la Mayor» no los encontraba (Juan Manuel Morales, 19/12/2026). Abren la ficha completa única.
+      const compSet=new Set(); try{ Object.values(window.COMP_DATA||{}).forEach(c=>(c.convocados||[]).forEach(j=>j&&j.nom&&compSet.add(_nomKey(j.nom)))); }catch(_){}
       const add=(nom,fn,tipo,onclick)=>{
         const _y=hoy.getFullYear(), _bis=(_y%4===0&&_y%100!==0)||_y%400===0, _md=String(fn).slice(5,10);
         if(!nom||!fn||String(fn).length<10||!(_md===mmdd||(_md==='02-29'&&!_bis&&mmdd==='02-28'))) return; // nacidos el 29/2: en años no bisiestos, el 28/2
@@ -9071,8 +9074,8 @@ function renderInicioHoySeleccion(dayOffset){
         cumples.push({nom, edad, tipo, fallecido:!!_fi||edad>100, fallFecha:_fi?.fecha||null, leyenda:legends.has(nom), onclick});
       };
       if(typeof _fnacTodas==='function') _fnacTodas().forEach((fn,nom)=>{
-        const enJuv=juvSet.has(_nomKey(nom));
-        add(nom,fn,enJuv?'Selección Juveniles':'Ficha en la app',enJuv?`window._gnavGo?window._gnavGo('juveniles','${_encJs(nom)}'):showSection('juveniles')`:`window._gnavGo?window._gnavGo('mayor','${_encJs(nom)}'):showSection('mayor')`);
+        const enJuv=juvSet.has(_nomKey(nom)), enMayor=typeof JUGADORES!=='undefined'&&!!JUGADORES[nom], enComp=!enJuv&&!enMayor&&compSet.has(_nomKey(nom));
+        add(nom,fn,(enJuv||enComp)?'Selección Juveniles':'Ficha en la app',enJuv?`window._gnavGo?window._gnavGo('juveniles','${_encJs(nom)}'):showSection('juveniles')`:enMayor?`window._gnavGo?window._gnavGo('mayor','${_encJs(nom)}'):showSection('mayor')`:`showFicha(decodeURIComponent('${_encJs(nom)}'))`);
       });
       if(typeof DT_MAYOR_HIST!=='undefined'){
         const MS={ene:'01',feb:'02',mar:'03',abr:'04',may:'05',jun:'06',jul:'07',ago:'08',sep:'09',oct:'10',nov:'11',dic:'12'};
@@ -26664,12 +26667,12 @@ function _fcHTML(nom){
   (V?.grupos||[]).forEach(g=>{ if(!juvT[g.ck]) juvT[g.ck]={l:g.label,c:g.color,conv:0}; if(juvT[g.ck].conv!=null) juvT[g.ck].conv+=g.n; });
   (V?.compsOficial||[]).forEach(c=>{ if(c.ck&&!juvT[c.ck]) juvT[c.ck]={l:(JUV_CAT_META[c.ck]||{}).label||c.ck,c:c.color,conv:0}; });
   Object.entries(juvT).forEach(([k,t])=>{ if(t.conv==null) return; const ofs=(V?.compsOficial||[]).filter(c=>c.ck===k); const pj=ofs.reduce((a,c)=>a+c.pj,0), g=ofs.reduce((a,c)=>a+c.gols,0);
-    if(pj){ t.b=pj; t.s=`PJ · ${g} gol${g===1?'':'es'}`; } else { t.b=t.conv; t.s=`convocatoria${t.conv===1?'':'s'}`; } });
+    if(pj){ t.b=pj; t.s=`PJ · ${g} gol${g===1?'':'es'}`; } else if(!t.conv&&ofs.length){ t.b=ofs.length; t.s=`torneo${ofs.length===1?'':'s'} oficial${ofs.length===1?'':'es'}`; /* solo figura en torneos sin PJ por jugador (ej. Sudamericano Sub-17 2005): nunca «0 convocatorias» */ } else { t.b=t.conv; t.s=`convocatoria${t.conv===1?'':'s'}`; } });
   Object.keys(juvT).sort((a,b)=>(ORD.indexOf(a)+1||99)-(ORD.indexOf(b)+1||99)).forEach(k=>tiles.push({k,href:'juv',...juvT[k]}));
   const tilesHtml=tiles.length?`<div class="fc-tiles">${tiles.map(t=>`<a class="fc-tile" onclick="document.getElementById('fc-${t.href}')?.scrollIntoView({behavior:'smooth',block:'start'})" style="--c:${t.c}"><em>${t.l}</em><b>${t.b}</b><small>${t.s}</small></a>`).join('')}</div>`:'';
   const avCol=tiles[0]?.c||'#22D3EE';
   const tit=_titulosGanados(nom);
-  const sub=[D.pos?`<span class="fc-pos" style="--c:${_POS_COLOR[D.pos]||'#64748B'}">${POS[D.pos]||D.pos}</span>`:'',D.clubHtml?`<span>${D.clubHtml}</span>`:'',D.fallec?'<span>Fallecido</span>':(D.retirado?'<span>Retirado</span>':''),vivo?`<span>${vivo}</span>`:'',(typeof LEYENDAS_SET!=='undefined'&&LEYENDAS_SET.has&&LEYENDAS_SET.has(nom))?'<span class="fc-ley">Leyenda</span>':''].filter(Boolean).join('');
+  const sub=[D.pos?`<span class="fc-pos" style="--c:${_POS_COLOR[D.pos]||'#64748B'}">${POS[D.pos]||D.pos}</span>`:'',D.clubHtml?`<span>${D.clubHtml}</span>`:'',D.fallec?'<span>Fallecido</span>':(D.retirado&&!/retirad/i.test((D.club||'')+(D.clubHtml||''))?'<span>Retirado</span>':''),vivo?`<span>${vivo}</span>`:'',(typeof LEYENDAS_SET!=='undefined'&&LEYENDAS_SET.has&&LEYENDAS_SET.has(nom))?'<span class="fc-ley">Leyenda</span>':''].filter(Boolean).join('');
   const head=`<div class="fc-head">
     <div class="fc-top"><button class="fc-x" onclick="closeJugadorModal()" title="Cerrar"><i class="ti ti-x"></i></button><span class="jf-ico">${typeof _famBtn==='function'?_famBtn(nom):''}</span></div>
     <div class="fc-id">
