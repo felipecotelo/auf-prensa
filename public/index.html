@@ -15384,6 +15384,15 @@ function openPE(num, src){
     peApply();
     document.getElementById('pe-modal').classList.add('open');
   };
+  // Una foto de la nube abierta directo por su URL «ensucia» el canvas y el navegador no deja guardar el recorte
+  // (Felipe, 21/12/2026: «la quise editar y no me deja»): se baja primero y se abre como archivo propio.
+  if(/^https?:/i.test(src) && !String(src).startsWith(location.origin+'/')){
+    fetch(src,{cache:'no-cache'}).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.blob(); })
+      .then(b=>new Promise((ok,ko)=>{ const fr=new FileReader(); fr.onload=()=>ok(fr.result); fr.onerror=()=>ko(fr.error); fr.readAsDataURL(b); }))
+      .then(d=>{ if(PE.num===num) imgEl.src=d; })
+      .catch(e=>{ console.warn('abrir foto:',e); toast('⚠ No se pudo abrir la foto para editarla. Probá de nuevo.'); });
+    return;
+  }
   imgEl.src=src;
 }
 
@@ -15490,8 +15499,9 @@ async function savePE(){
   const ctx=canvas.getContext('2d');
   const ratio=PE_OUT/PE_SIZE;
   ctx.drawImage(PE.img, PE.x*ratio, PE.y*ratio, PE.img.naturalWidth*PE.scale*ratio, PE.img.naturalHeight*PE.scale*ratio);
-  const dataUrl=canvas.toDataURL('image/jpeg',0.88);
+  let dataUrl;
   try{
+    dataUrl=canvas.toDataURL('image/jpeg',0.88);
     await savePhotoIDB(PE.num, dataUrl);
     invalidatePhotoCache();
   }catch(e){toast('⚠ Error guardando foto: '+e.message);return}
@@ -46851,8 +46861,13 @@ window._juvGetPhoto = function(nom){
 window._clickJuvPhoto = function(nomEncoded){
   const nom = decodeURIComponent(nomEncoded);
   // Check cache synchronously first (no await — mobile blocks file picker after async break)
-  const cached = _juvPhotoCache[nom];
-  if(cached){ openPE('juv:'+nom, cached); return; }
+  // La misma foto que se ve en la ficha: en la nube la clave va sin tildes, así que buscar solo por el nombre exacto no la encontraba.
+  const cached = _juvPhotoCache[nom] || window._juvGetPhoto(nom);
+  if(cached && (String(cached).startsWith('data:') || String(cached).includes('/storage/v1/object/public/'))){
+    // Si la ficha muestra la foto de la Mayor (misma persona), se guarda en esa clave, que es la que se lee primero.
+    const _k=decodeURIComponent((String(cached).match(/\/auf-fotos\/([^?]+)/)||[])[1]||'');
+    openPE(_k.startsWith('est:')?_k:'juv:'+nom, cached); return;
+  }
   // No photo yet — open file picker immediately (must be sync from user gesture)
   document.getElementById('juv-photo-input-'+nomEncoded)?.click();
 };
