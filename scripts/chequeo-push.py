@@ -8,6 +8,7 @@ Cada regla sale de un error que ya pasó (ver CLAUDE.md):
 4. Secretos o teléfonos en el código -> el repo es público (service_role, sb_secret_, OWNER_KEY/AUTH_SECRET con valor, celulares).
 5. «la nueva piel» -> frase prohibida para camisetas.
 6. Horas «10:00h» o `hora+'h'` a mano en lo que se agrega -> en punto va «10h» (Felipe, 14/12/2026): usar _hFmt/_hTxt.
+7. Emojis en lo que se agrega a public/index.html -> van íconos de Tabler (Felipe, 21/12/2026). Banderas y ✓ ✕ ✗ ★ ✎ sí.
 
 Uso manual: python3 scripts/chequeo-push.py [base]   (base por defecto: origin/main)
 Borrado a propósito en public/ (con ok de Felipe): AUF_OK_BORRAR=1 git push ...
@@ -55,6 +56,11 @@ def lineas_agregadas(base, punta):
         elif l.startswith("+") and ruta:
             out.append((ruta, l[1:]))
     return out
+
+
+# Emojis a color. Quedan afuera las banderas (1F1E6-1F1FF y 1F3F4) y los signos de texto (✓ ✕ ✗ ★ ☆ ✎ ▶ flechas).
+EMOJI = re.compile("[\U0001F000-\U0001F1E5\U0001F200-\U0001F3F3\U0001F3F5-\U0001FAFF\u231A\u231B\u23E9-\u23FA\u2600-\u2604\u2611-\u2615"
+                   "\u2693-\u26FD\u2702\u2705-\u270D\u270F\u2714\u2716\u2728\u2744\u274C-\u2757\u2764\u2795-\u2797\u2B05-\u2B07\u2B1B-\u2B55]|[\u2190-\u2BFF]\uFE0F")
 
 
 def jwt_service_role(texto):
@@ -137,6 +143,9 @@ for base, punta in rangos():
             errores.append("%s: parece un celular (los teléfonos no van en el código, el repo es público): %s" % (ruta, l.strip()[:80]))
         if re.search(r"nueva piel", l, re.I):
             errores.append("%s: «la nueva piel» está prohibida para camisetas." % ruta)
+        # En index.html no van emojis; sí en comentarios, posteos citados y mensajes para copiar a WhatsApp
+        if ruta == "public/index.html" and EMOJI.search(l) and not re.match(r"\s*(//|/\*|\*)", l) and not re.search(r"instagram\.com/|_waMsgKey|waMarkdown", l):
+            errores.append("%s: emoji %s en la app (va un ícono de Tabler, «ti ti-…»): %s" % (ruta, EMOJI.search(l).group(0), l.strip()[:80]))
         if ruta.startswith("public/") or ruta.endswith(".js"):
             cod = "" if l.lstrip().startswith("//") else l
             if re.search(r"(?<![\d:])\d{1,2}:00h", cod) or re.search(r"\bhora\w*\s*\+\s*['\"]h", cod, re.I):

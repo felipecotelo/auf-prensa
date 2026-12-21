@@ -50,7 +50,8 @@ App de trabajo de Felipe (prensa de la Selección Uruguaya, AUF). Producción: h
 - Hora con la h pegada y, si es en punto, sin «:00» (Felipe, 14/12/2026): 10h, 18h, 9:30h, nunca 10:00h. En el código, toda hora que se muestra pasa por `_hFmt` (una hora suelta) o `_hTxt` (texto con horas adentro); nunca `hora+'h'` a mano.
 - Asterisco de aclaración pegado al texto.
 - Colores de resultados: ganado verde, empatado amarillo, perdido rojo, **en toda la app** (todo resumen «xG xE xP», tarjetas de torneos incluidas: verde `#4ADE80`, amarillo `#FCD34D`, rojo `#F87171`; Felipe, 11/12/2026); goles a favor verde, en contra rojo. Con definición por penales, el color es el de la tanda. Los goles de la tanda (FIFA Period 11) **no** son goles del partido; la tanda va como informe aparte (`penTakers`, `penTakersRival`, `penPrimero`).
-- Paleta de categorías única (`CAT_PAL`, la del Google Calendar). Evitar el violeta. El celeste es de Uruguay. No borrar más emojis de los que ya hay.
+- Paleta de categorías única (`CAT_PAL`, la del Google Calendar). Evitar el violeta. El celeste es de Uruguay.
+- **Sin emojis en la app** (Felipe, 21/12/2026: «no quiero emojis de whatsapp en la app, íconos útiles sí»; reemplaza la regla vieja de no borrar más emojis): donde un ícono ayuda a ubicarse va uno de Tabler (`<i class="ti ti-…">`, medallas y tarjetas incluidas); en textos planos (avisos, `<option>`, `textContent`) no va nada. Siguen las banderas de países y los signos de texto ✓ ✕ ✗ ★ ✎. No aplica a textos citados (posteos reales) ni a los mensajes que la app arma para copiar a WhatsApp. Lo controla `scripts/chequeo-push.py`.
 
 ## Reglas por tema (leer ANTES de tocar ese tema)
 Están fuera de este archivo para no cargarlas en cada sesión. Si la tarea toca uno de estos temas, leé el archivo completo antes de hacer o decir nada:
