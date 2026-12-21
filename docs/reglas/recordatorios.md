@@ -1,0 +1,12 @@
+# Recordatorios y Tareas
+
+Reglas de Felipe, movidas tal cual desde CLAUDE.md (21/12/2026). Cada regla nueva de este tema va acá.
+
+- Recordatorios «día de Complejo» (`diaComplejo:true`, 03/12/2026): aparecen recién el primer día, desde hoy, con una ida marcada en el Calendar personal (eventos «Complejo AM/PM», `complejoDias` de `/api/mis-idas`); sin ida marcada no se muestran.
+- Categorías en negrita automática (04/12/2026): en Tareas y en el detalle de recordatorios, «sub-XX» se muestra en negrita al renderizar (`_catBold`, solo visual, no se guarda).
+- «Conseguir la alineación» en torneos con partidos seguidos (Felipe, 09/12/2026): si la categoría juega el día del aviso, no sale en pleno partido sino un rato después de que termina (inicio + 2:30h, `alVencer`); si ese partido termina después de las 19h, pasa a las 10h del día del partido.
+- «Publicar de entrenamiento» (Felipe, 09/12/2026): sale 1 h después de que termina el entrenamiento cubierto, según el Calendar «Selección | Planificación» (`entrenos` de `/api/mis-idas`); si ese día hay dos, toma el último. Nunca a hora fija.
+- Chip de recordatorios (Felipe, 10/12/2026): hora con h («hoy 19h», «hoy 19:30h») y, si se pasó con «mañana»/«+1 día», «· postergado» (`r.postergado`). Cobertura: «Publicar las fotos del entrenamiento sub-XX». Chip, etiqueta #Cat, círculos, «mañana» y «no aplica» siempre en una sola fila, la etiqueta en esa fila y no en el título (Felipe, 10/12/2026). Si no entra, el chip se corta con «…» (primero lo de después del «·», después la hora); nunca baja un botón. Panel derecho de 360px. Un aviso por día de cobertura: no se unifican.
+- Cobertura fotográfica semanal (Felipe, 11/12/2026): un renglón por tipo (Cubierto, Publicado, Link) con su «+» al final cuando hay más de una fecha. Una fecha de hoy se muestra «A cubrir/A publicar» hasta que termina el último entrenamiento del Calendar (`_covYa`); el tilde verde de semana completa no cuenta lo planificado.
+- Recordatorios pedidos por chat (Felipe, 13/12/2026): todo recordatorio que Felipe pida por chat se carga también en Recordatorios de la app (además del aviso por chat), el mismo día y hora. Sin sesión de dueño a mano, van en código en `_recExtraDerivados` (bloque «pedidos por chat», id `chat|…`, se tildan con `auf4_rec_manual`).
+- Panel Recordatorios de Inicio: queda blanco. Recordatorios con titular de una línea y acotación mínima; el día del partido en el título solo si el aviso llega con más de 1 día de anticipación.
