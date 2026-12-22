@@ -9,6 +9,7 @@ Cada regla sale de un error que ya pasó (ver CLAUDE.md):
 5. «la nueva piel» -> frase prohibida para camisetas.
 6. Horas «10:00h» o `hora+'h'` a mano en lo que se agrega -> en punto va «10h» (Felipe, 14/12/2026): usar _hFmt/_hTxt.
 7. Emojis en lo que se agrega a public/index.html -> van íconos de Tabler (Felipe, 21/12/2026). Banderas y ✓ ✕ ✗ ★ ✎ sí.
+8. Mismo tmId en dos nombres distintos -> a un sub-15 le quedaron meses la fecha y la foto de Juan Martín Rodríguez, de la Mayor (22/12/2026).
 
 Uso manual: python3 scripts/chequeo-push.py [base]   (base por defecto: origin/main)
 Borrado a propósito en public/ (con ok de Felipe): AUF_OK_BORRAR=1 git push ...
@@ -20,6 +21,7 @@ RAIZ = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=Tr
 os.chdir(RAIZ)
 CERO = "0" * 40
 errores, avisos = [], []
+TM_MISMA_PERSONA = {"400677"}  # Nicolás Roberto Fernández: misma persona con y sin primer nombre
 
 
 def git(*a):
@@ -127,6 +129,16 @@ for base, punta in rangos():
         n = archivo_en(punta, "public/index.html").count("{{")
         if n:
             errores.append("public/index.html tiene %d `{{` (CSS/JS roto por llaves dobles)." % n)
+
+        # 8. Un id de Transfermarkt es de una sola persona
+        por_id = {}
+        for o in re.findall(r"\{[^{}]*?nom: *'[^{}]*\}", archivo_en(punta, "public/index.html")):
+            nom, tm = re.search(r"nom: *'((?:[^'\\]|\\.)*)'", o), re.search(r"\btmId: *(\d+)", o)
+            if nom and tm:
+                por_id.setdefault(tm.group(1), set()).add(nom.group(1))
+        for tm, noms in sorted(por_id.items()):
+            if len(noms) > 1 and tm not in TM_MISMA_PERSONA:
+                errores.append("tmId %s en dos nombres (%s): o es un homónimo con datos ajenos, o falta unificar el nombre." % (tm, ", ".join(sorted(noms))))
 
     # 3. JS que compile
     chequear_js(punta, cambiados)
