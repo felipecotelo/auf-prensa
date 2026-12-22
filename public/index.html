@@ -8953,6 +8953,8 @@ setInterval(_cargarCalAnual,3*3600*1000);
 
 // Clave de comparación de nombres: sin tildes ni mayúsculas ("Guillermo De Amores" = "Guillermo de Amores").
 function _nomKey(n){ return String(n||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim(); }
+// Igual que _nomKey pero sin el apodo entre comillas: «René 'Tito' Borjas» = «René Borjas» (Leyendas cargadas sin apodo, 22/12/2026)
+function _nomKeySA(n){ return _nomKey(String(n||'').replace(/\s*['"«“][^'"»”]+['"»”]\s*/g,' ')); }
 
 // Inicio en oscuro (estética Soy Juvenil / web de Suárez): las funciones de Inicio usan la paleta oscura que ya existía para el celular.
 // `_inicioOscuro=false` vuelve al look claro sin tocar nada más.
@@ -8990,8 +8992,8 @@ function renderInicioHoySeleccion(dayOffset){
 
     // ── Cumpleaños ──────────────────────────────────────────────────────────
     const cumples=[];
-    const _lg=typeof getLegends==='function'?getLegends():new Set(), _lgK=new Set([..._lg].map(_nomKey));
-    const legends={has:n=>_lg.has(n)||_lgK.has(_nomKey(n))}; // con o sin tilde es la misma persona (Bolívar/Bolivar Céspedes)
+    const _lg=typeof getLegends==='function'?getLegends():new Set(), _lgK=new Set([..._lg].map(_nomKeySA));
+    const legends={has:n=>_lg.has(n)||_lgK.has(_nomKeySA(n))}; // sin tilde ni apodo es la misma persona (Tito Borjas no salía como Leyenda y no tenía aviso de saludo, 22/12/2026) // con o sin tilde es la misma persona (Bolívar/Bolivar Céspedes)
     // Un jugador puede estar cargado a la vez en JUGADORES (Mayor) y en el
     // historial de convocatorias de Juveniles (típico: juvenil que ya debutó
     // en la Mayor) — sin este set salía duplicado, una fila por fuente.
@@ -10147,8 +10149,10 @@ function renderInicioProximo(){
     const proxKeys=new Set(); // misma persona en Mayor y Juveniles (o con otra mayúscula): una sola vez
     if(typeof PLAYERS!=='undefined') PLAYERS.forEach(p=>cumpleNombres.add(p.name));
     if(typeof JUGADORES!=='undefined'){
-      cumpleNombres.forEach(nom=>{
-        const d=JUGADORES[nom];
+      const _jSA=new Map(Object.keys(JUGADORES).map(n=>[_nomKeySA(n),n])), _mNac=typeof getMayorNac==='function'?getMayorNac():{};
+      [...cumpleNombres].map(n=>JUGADORES[n]?n:(_jSA.get(_nomKeySA(n))||n)).forEach(nom=>{
+        const _fn=(_mNac[nom]||JUGADORES[nom]?.fechaNac||''), d=_fn?{fechaNac:_fn}:null;
+        if(proxKeys.has(_nomKey(nom))) return;
         if(d?.fechaNac && d.fechaNac.length>=10){
           proxKeys.add(_nomKey(nom));
           const fecha=nextOcurrencia(d.fechaNac.slice(5,10));
