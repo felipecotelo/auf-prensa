@@ -35158,6 +35158,7 @@ function _localNameToKey(nom){
 }
 // Foto universal por nombre — busca en todos los sistemas de fotos
 window._getPhotoByName = function(nom){
+  if(window._juvFotoAjena&&window._juvFotoAjena(nom)) return null;
   // 0. Jugador de la Mayor con homónimo juvenil (ej. Federico Pereira, Toluca vs. el Sub-15): primero SU foto de Mayor, nunca la del juvenil
   try{
     const _s0=nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'-').replace(/-+/g,'-').replace(/^-|-$/g,'');
@@ -46701,7 +46702,7 @@ async function _loadJuvPhotoCache(){
       });
     }
   }catch(_){}
-  // Juan Martín Rodríguez (Mayor, 2005) usa siempre su foto de la Mayor. Juan Rodríguez (sub-15 2026, Nacional) es otra persona y tiene la suya.
+  // Juan Martín Rodríguez (Mayor, 2005) usa siempre su foto de la Mayor. Juan Rodríguez (sub-15 2026, Nacional) es otra persona.
   ['Juan Martín Rodríguez'].forEach(n=>{ if(out[n]){ delete out[n]; deletePhotoIDB?.('juv:'+n); } });
   // Nombre corregido (Matías → Mathías Gargano): su foto se subió con el nombre anterior
   if(out['Matías Gargano']&&!out['Mathías Gargano']) out['Mathías Gargano']=out['Matías Gargano'];
@@ -46818,6 +46819,13 @@ const JUV_FOTO_AUF = {
   'Cristopher Fiermarín': _AUF_FOTO+'fiermarin-cristopher.jpg',        // 01/01/1998
   'Horacio Peralta':      _AUF_FOTO+'horacio_peralta_.jpg',            // 03/06/1982 (7 PJ en la Mayor)
 };
+// Foto de otra persona que quedó guardada en la nube con el nombre de este jugador: se ignora hasta esa versión (?v=). La próxima que se cargue ya vale.
+const _JUV_FOTO_AJENA = {'Juan Rodríguez':1797975383060}; // sub-15 de Nacional: tenía la de Juan Martín Rodríguez, de la Mayor (22/12/2026)
+window._juvFotoAjena = nom=>{
+  const tope=_JUV_FOTO_AJENA[nom]; if(!tope) return false;
+  const u=(window._juvPhotoCache||{})[nom]||(window._juvPhotoCacheNorm||{})[nom.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()]||'';
+  return !u.startsWith('data:') && +((/[?&]v=(\d+)/.exec(u)||[])[1]||0)<=tope;
+};
 const JUV_FOTO_BLOQUEADA = new Set([
   // 'Nicolás López' (Sub-16, Wanderers) estuvo acá porque la foto guardada era la de OTRO Nicolás López (Alonso, de la Mayor);
   // el 30/10/2026 Felipe subió la foto correcta (pisó el archivo en la nube), así que ya no se bloquea.
@@ -46849,7 +46857,7 @@ window._estPhotoDe=function(nom){
 window._JUV_FOTO_ALIAS={'Mathías Gargano':'Matias Gargano','Yury Oyarzo':'Yuri Oyarzo','Thadeo Laborda':'Tadheo Laborda','Yurgen Figuerón':'Jurgen Figueron'};
 window._juvGetPhoto = function(nom){
   if(!nom) return null;
-  if(JUV_FOTO_BLOQUEADA.has(nom)) return null;
+  if(JUV_FOTO_BLOQUEADA.has(nom)||window._juvFotoAjena(nom)) return null;
   // Antes acá había un cruce automático "si el nombre coincide con alguien de
   // JUGADORES (Mayor), usar su foto" — cruzaba homónimos: un juvenil nuevo con
   // el mismo nombre y apellido que un jugador cualquiera de la Mayor (pasado o
