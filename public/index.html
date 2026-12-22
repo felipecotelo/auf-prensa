@@ -11424,6 +11424,35 @@ function _recFotosJuvDerivados(){
   }catch(e){ console.warn('recordatorios de fotos juveniles:',e); }
   return out;
 }
+// Cumpleaños sin foto (Felipe, 22/12/2026: «que queden todos con foto, salvo alguno que de verdad no haya»): una semana antes avisa si alguien que cumple no tiene foto en su ficha.
+// Se resuelve solo al cargar la foto. SIN_FOTO_CONFIRMADA = ya se buscó (AUF, Atilio, Transfermarkt, National Football Teams, prensa) y no hay: nombre + fecha de nacimiento, para no taparle el aviso a un homónimo.
+const SIN_FOTO_CONFIRMADA=new Set(['ruben silvera|1993-01-04','marcelo lopez|1983-01-05','maximiliano poggi|1994-01-07','emanuel gonzalez|1996-01-12','alcides manay|1925-01-18','armando zibechi|1896-01-21']);
+function _recCumplesSinFotoDerivados(){
+  const out=[];
+  try{
+    // Hasta que no bajaron las fotos de la nube no se avisa nada: parecería que no tiene nadie.
+    if(Object.keys(window._juvPhotoCache||{}).length<200||!Object.keys(window._estPhotoCache||{}).length||!window.COMP_DATA) return out;
+    let c=window._recCumSinFotoC;
+    if(!c||c.d!==TODAY){
+      const dias=new Map(); for(let i=0;i<=7;i++){ const D=_recSumarDias(TODAY,i); dias.set(D.slice(5),D); if(D.slice(5)==='02-28'&&_recSumarDias(D,1).slice(5)==='03-01') dias.set('02-29',D); }
+      const m=new Map(), add=(nom,fn,dt)=>{ fn=String(fn||'').slice(0,10); const D=fn.length===10&&dias.get(fn.slice(5)); if(!nom||!D) return; const k=_nomKeySA(nom)+'|'+fn; const o=m.get(k)||{k,nom,D,fn}; if(dt) o.dt=dt; m.set(k,o); };
+      _fnacTodas().forEach((fn,nom)=>add(nom,fn));
+      const MS={ene:'01',feb:'02',mar:'03',abr:'04',may:'05',jun:'06',jul:'07',ago:'08',sep:'09',oct:'10',nov:'11',dic:'12'};
+      (typeof DT_MAYOR_HIST!=='undefined'?DT_MAYOR_HIST:[]).forEach(d=>{ const x=/(\d{1,2})\s+(\w{3})\w*\s+(\d{4})/.exec(d.born||''); if(x&&MS[x[2].toLowerCase()]) add(d.name,`${x[3]}-${MS[x[2].toLowerCase()]}-${x[1].padStart(2,'0')}`,d); });
+      c=window._recCumSinFotoC={d:TODAY,l:[...m.values()]};
+    }
+    const foto=o=>{ const n=o.nom, s=o.dt&&'hist-'+_nomKey(n).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''); return window._getPhotoByName(n)||window._juvGetPhoto(n)||window._getPersonPhoto(n)||(s&&getDTFoto(s,o.dt.foto))||null; };
+    const manual=stor.get('auf4_rec_manual',{}), DOW=['dom','lun','mar','mié','jue','vie','sáb'], pal=n=>_nomKeySA(n).split(' ').filter(w=>w.length>3);
+    const con=c.l.filter(foto);
+    c.l.forEach(o=>{
+      if(SIN_FOTO_CONFIRMADA.has(o.k)||con.includes(o)) return;
+      if(con.some(x=>x.fn===o.fn&&pal(x.nom).filter(w=>pal(o.nom).includes(w)).length)) return; // misma persona con otra grafía, que sí tiene foto
+      const id='cumfoto|'+o.D+'|'+o.k.replace(/[^a-z0-9]+/g,'-'), mn=manual[id]||{}, dd=new Date(o.D+'T12:00:00');
+      out.push({id,titulo:'Conseguir foto de '+o.nom,detalle:'Cumple el '+DOW[dd.getDay()]+' '+dd.getDate()+'/'+(dd.getMonth()+1)+' y no tiene foto en la ficha',vence:TODAY,sinHora:true,etiqueta:'Cumpleaños',hecho:!!mn.hecho,hechoEn:mn.hecho?mn.hechoEn:null});
+    });
+  }catch(e){ console.warn('cumpleaños sin foto:',e); }
+  return out;
+}
 // Último día de entrenamiento cargado en las convocatorias del año más reciente de una categoría juvenil ('' si no hay fechas).
 function _juvUltimoEntreno(cat){
   try{
@@ -11827,7 +11856,7 @@ function _recConvInicioCon(cat,noms,desde){ try{
   return best; }catch(_){ return null; } }
 function _recAplicarAlConvocar(l){ try{ return l.flatMap(r=>{ const ac=r&&!r.hecho&&(r.alConvocar||_REC_AL_CONVOCAR[r.id]); if(!ac) return [r];
   const d=_recConvInicioCon(ac.cat,ac.noms||[],ac.desde||'0000'); return d?[{...r,vence:(r.vence&&r.vence>d)?r.vence:d}]:[]; }); }catch(_){ return l; } }
-function _recTodosRaw(){ const _outer=!window._presMemo; if(_outer) window._presMemo={}; try{ return _recAplicarAlConvocar(_recAplicarComplejo(_recAplicarPosp(_recSecuenciales(_recLinkFotoSuma([..._recSinDupTarea(_recGet()), ..._recCumplesDerivados(), ..._recPartidosDerivados(), ..._recSemanalesDerivados(), ..._recClubesDerivados(), ..._recFechasDerivados(), ..._recCumpleCalDerivados(), ..._recNombresDerivados(), ..._recExtraDerivados(), ..._recAtencionesDerivados(), ..._recAuftvDerivados(), ..._recMayorMdDerivados(), ..._recMd1Derivados(), ..._recFifaChkDerivados(), ..._recStatsAufDerivados(), ..._recGolesResDerivados(), ..._recConvJuevesDerivados(), ..._recLlegadasDerivados(), ..._recCoberturaLlegadaDerivados(), ..._recFotosJuvDerivados(), ..._recFilasPresentacionDerivados(), ..._recIdasDerivados(), ..._recPaqueteDerivados(), ..._recPaqueteSeguimientoDerivados(), ..._recHitosDerivados()]))))); } finally{ if(_outer) window._presMemo=null; } }
+function _recTodosRaw(){ const _outer=!window._presMemo; if(_outer) window._presMemo={}; try{ return _recAplicarAlConvocar(_recAplicarComplejo(_recAplicarPosp(_recSecuenciales(_recLinkFotoSuma([..._recSinDupTarea(_recGet()), ..._recCumplesDerivados(), ..._recPartidosDerivados(), ..._recSemanalesDerivados(), ..._recClubesDerivados(), ..._recFechasDerivados(), ..._recCumpleCalDerivados(), ..._recNombresDerivados(), ..._recExtraDerivados(), ..._recAtencionesDerivados(), ..._recAuftvDerivados(), ..._recMayorMdDerivados(), ..._recMd1Derivados(), ..._recFifaChkDerivados(), ..._recStatsAufDerivados(), ..._recGolesResDerivados(), ..._recConvJuevesDerivados(), ..._recLlegadasDerivados(), ..._recCoberturaLlegadaDerivados(), ..._recFotosJuvDerivados(), ..._recCumplesSinFotoDerivados(), ..._recFilasPresentacionDerivados(), ..._recIdasDerivados(), ..._recPaqueteDerivados(), ..._recPaqueteSeguimientoDerivados(), ..._recHitosDerivados()]))))); } finally{ if(_outer) window._presMemo=null; } }
 function _recPendientes(){
   // Solo lo que vence hasta el fin de HOY (más los vencidos/atrasados): no se adelanta nada de mañana.
   const lim=new Date(); lim.setHours(23,59,59,999);
@@ -12806,7 +12835,7 @@ window._recNoAplica=function(id){
 window._recHecho=function(id){
   const _mc=String(id).match(/^cov(pub|link)\|([a-z0-9]+)\|(\d{4}-\d{2}-\d{2})$/);
   if(_mc){ window._covSetDesdeRec(_mc[1],_mc[2],_mc[3]); const n=document.getElementById('rec-noti'); if(n) n.remove(); if(typeof renderInicio==='function') renderInicio(); return; }
-  if(/^(alin|alipub|alitw|ficha|infdis|pub|sem|bebes|tv[1-6]|tw[46]?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|hito|cobf|cobav|fotpub|fotlink|vidpub)\|/.test(String(id))){
+  if(/^(alin|alipub|alitw|ficha|infdis|pub|sem|bebes|tv[1-6]|tw[46]?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|cumfoto|presx|aftp|aftc|mdm|hito|cobf|cobav|fotpub|fotlink|vidpub)\|/.test(String(id))){
     const man=stor.get('auf4_rec_manual',{}), cur=man[id]||{};
     const keep=Array.isArray(cur.cats)?{cats:cur.cats}:{}; // «qué categorías entrenan» se conserva al tildar/destildar
     // Goles juntados (resgol|…|xN): si figura hecho porque se tildaron los goles sueltos, destildarlo lo marca `no`.
@@ -12815,7 +12844,7 @@ window._recHecho=function(id){
     stor.set('auf4_rec_manual',man);
     const n=document.getElementById('rec-noti'); if(n) n.remove();
     // Llegadas, reels y avisos de hoy: solo se repinta el panel de recordatorios (repintar todo Inicio tardaba ~1 s por tilde).
-    if(/^(escr|cubl|fotl|reell|reelg|chkc|fjuv|presx|aftp|aftc|mdm|cobf|cobav|fotpub|fotlink|vidpub)\|/.test(String(id))){
+    if(/^(escr|cubl|fotl|reell|reelg|chkc|fjuv|cumfoto|presx|aftp|aftc|mdm|cobf|cobav|fotpub|fotlink|vidpub)\|/.test(String(id))){
       try{ _recConCache(()=>{ _recDockRenderRaw(); const rb=document.getElementById('rec-box'); if(rb){ const h=renderInicioRecordatoriosRaw(); if(h) rb.outerHTML=h; else rb.remove(); } }); return; }catch(err){ console.warn('refresco rápido de recordatorios:',err); }
     }
     if(typeof renderInicio==='function') renderInicio();
