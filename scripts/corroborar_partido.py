@@ -5,21 +5,38 @@
 #                "tarjetas":[{"nom":"..","col":"a|da|r","min":60}], "goles":[{"nom":"..","min":53}], "en_contra":[47]}
 # Se compara lo grueso (titulares, ingresos, salidas, tarjetas, autores de goles). Diferencias de hasta 2 minutos NO cuentan; mayores van como observación.
 # Los nombres pueden venir solo con apellido: se resuelven contra los de la Pizarra (sin tildes; si hay dos apellidos iguales hace falta nombre o inicial).
-import sys, json, subprocess, unicodedata, datetime, urllib.parse
+import getpass, os, sys, json, subprocess, unicodedata, datetime, urllib.parse
 U = 'https://wsiudiexcodrhyejevco.supabase.co/rest/v1/sync_data'
 K = 'sb_publishable_GaiAMaH49DGCJgzDOTKHSQ_42jKWXNq'
 H = ['-H', 'apikey: ' + K, '-H', 'Authorization: Bearer ' + K]
 TOL = 2
 
+_LEIDO = {}
+
 def get(key):
     r = subprocess.run(['curl', '-s'] + H + [U + '?select=value&key=eq.' + urllib.parse.quote(key)], capture_output=True, text=True)
     rows = json.loads(r.stdout)
+    _LEIDO[key] = rows[0]['value'] if rows else None
     return json.loads(rows[0]['value']) if rows else None
 
 def put(key, val):
-    body = json.dumps([{'key': key, 'value': json.dumps(val, ensure_ascii=False, separators=(',', ':')), 'updated_at': datetime.datetime.utcnow().isoformat() + '+00:00'}], ensure_ascii=False)
-    r = subprocess.run(['curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', '-X', 'POST'] + H + ['-H', 'Content-Type: application/json', '-H', 'Prefer: resolution=merge-duplicates', U + '?on_conflict=key', '--data-binary', body], capture_output=True, text=True)
-    return r.stdout
+    # La clave pública solo lee (20/12/2026): se escribe por /sync con SYNC_TOKEN, del entorno o del Llavero de la Mac.
+    if not os.environ.get('SYNC_TOKEN'):
+        r = subprocess.run(['security', 'find-generic-password', '-a', getpass.getuser(), '-s', 'auf-sync-token', '-w'], capture_output=True, text=True)
+        if r.returncode:
+            sys.exit('ERROR: falta SYNC_TOKEN (entorno o Llavero: auf-sync-token). No se guardó nada.')
+        os.environ['SYNC_TOKEN'] = r.stdout.strip()
+    if os.path.exists('/etc/ssl/cert.pem'):
+        os.environ.setdefault('SSL_CERT_FILE', '/etc/ssl/cert.pem')
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import nube
+    base = 'nuevo'
+    if _LEIDO.get(key) is not None:
+        actual, base = nube.leer(key)
+        if actual != json.loads(_LEIDO[key]):
+            sys.exit(f'ERROR: {key} cambió en el servidor mientras se comparaba. No se guardó nada; volvé a correr.')
+    nube.escribir(key, val, base)
+    return 'ok'
 
 def norm(x):
     x = unicodedata.normalize('NFD', str(x)).encode('ascii', 'ignore').decode().lower()
