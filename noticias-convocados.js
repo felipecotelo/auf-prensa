@@ -69,11 +69,23 @@ const RE_CTX_TEMA = /\b(urugua\w*|auf|charrua\w*|complejo celeste)\b/;
 const IMP = [
   { n: 2, motivo: 'Lesión', hacer: 'Confirmar con el cuerpo médico antes de responder consultas', re: /\b(lesion\w*|desgarr\w*|rotura|ruptura|ligamento\w*|operad\w*|cirugia|quirofano|se pierde|injur\w*|fractura\w*)\b/, solo: ['jug', 'dt', 'sel'] },
   { n: 2, motivo: 'Polémica', hacer: 'Tenerlo a mano por si llaman de la prensa', re: /\b(polemic\w*|escandal\w*|denunci\w*|sancion\w*|investigac\w*|racis\w*|violencia|pelea|agresion|detenid\w*|doping|indisciplina|repudio|insult\w*|apunto contra|disparo contra|critic\w*|apuntó)\b/ },
-  { n: 1, motivo: 'Fecha, sede o rival', hacer: 'Revisar la app y el Calendar «Selección | Planificación»', re: /\b(cambio de fecha|nueva fecha|reprogram\w*|posterg\w*|adelant\w*|suspend\w*|cambio de sede|nueva sede|se jugara en|confirm\w* rival|rival confirmado|amistoso\w*|choca|superpon\w*|coincid\w*|despedida|fixture|calendario)\b/, solo: ['dt', 'sel'] },
+  { n: 1, motivo: 'Fecha, sede o rival', hacer: 'Revisar la app y el Calendar «Selección | Planificación»', re: /\b(cambio de fecha|nueva fecha|fechas? alternativ\w*|fechas? tentativ\w*|se disputar\w*|en el centenario|reactivar\w*|reprogram\w*|posterg\w*|adelant\w*|suspend\w*|cambio de sede|nueva sede|se jugara en|confirm\w* rival|rival confirmado|amistoso\w*|choca|superpon\w*|coincid\w*|despedida|fixture|calendario)\b/, solo: ['dt', 'sel'] },
   { n: 1, motivo: 'Convocatoria', hacer: 'Chequearla contra la lista de la app', re: /\b(convoca\w*|nomina|preseleccion\w*|lista de (convocados|reservados|jugadores))\b/, solo: ['dt', 'sel'] },
   { n: 1, motivo: 'Habló de la Selección', hacer: 'Ver si conviene compartirlo o si trae consultas', re: /\b(dijo|declar\w*|hablo|afirmo|aseguro|confes\w*|reconocio|entrevista|mensaje)\b/, ctx: /\b(seleccion|celeste|forlan|mundial|eliminatorias|convocatoria)\b/, solo: ['jug'] },
   { n: 1, motivo: 'Oportunidad de contenido', hacer: 'Posible pieza para redes', re: /\b(record\w*|historic\w*|hito|centenario|homenaje|premio|premiad\w*|elegido|galardon\w*|nominad\w*|mejor jugador)\b/ },
 ];
+// Fechas que nombra la nota («15 de enero») → AAAA-MM-DD, la próxima vez que caen (hasta 8 meses adelante)
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+function fechasEn(texto, ahora) {
+  const out = new Set(), hoy = mvd(ahora).ymd;
+  for (const m of norm(texto).matchAll(/\b(\d{1,2}) (?:y \d{1,2} )?de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\b/g)) {
+    const mes = m[2] === 'setiembre' ? 9 : MESES.indexOf(m[2]) + 1, dia = +m[1]; if (dia < 1 || dia > 31) continue;
+    let y = +hoy.slice(0, 4), f = `${y}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    if (f < hoy) { y++; f = `${y}-${f.slice(5)}`; }
+    if (Date.parse(f) - Date.parse(hoy) <= 240 * 864e5) out.add(f);
+  }
+  return [...out];
+}
 function importancia(item) {
   if (item.rumor) return null;                       // los rumores no avisan (quedan «sin confirmar» en la pestaña)
   const t = norm(item.titulo + ' ' + item.desc);
@@ -196,7 +208,7 @@ function proximo(ahora, fifa) {
 }
 
 // ── Ciclo ───────────────────────────────────────────────────────────────────
-function start({ jugClub, leer, guardar, base }) {
+function start({ jugClub, leer, guardar, base, eventosDia }) {
   let datos = { act: null, turno: null, items: [], vistos: [], corridas: [] };
   let cargado = false, corriendo = false, ultimoManual = 0;
   const html = () => fs.readFileSync(path.join(__dirname, 'public', 'index.html'), 'utf8');
@@ -209,6 +221,7 @@ function start({ jugClub, leer, guardar, base }) {
   function limpiar() {
     const antes = datos.items.length;
     datos.items = datos.items.filter(x => !bloqueado(x.url) && esDeEl({ nom: x.nom, club: x.club, rol: x.rol }, x.titulo + ' ' + x.desc + ' ' + (x.ctx || '')));
+    datos.items.forEach(x => { if (!x.imp) { const i = importancia(x); if (i) x.imp = i; } }); // criterios nuevos también para lo ya guardado
     return antes - datos.items.length;
   }
 
@@ -249,6 +262,14 @@ function start({ jugClub, leer, guardar, base }) {
           const medio = n.medio.replace(/\s+on MSN$/i, '') || host(url);
           const item = { id: claveUrl(url), t: new Date(t).toISOString(), tAdd: ahora.toISOString(), nom: p.nom, rol: p.rol, club: p.club, titulo: n.titulo, desc: n.desc, medio, url, uy: esUY(url), img: (/^https:\/\//.test(info.img || '') ? info.img : '') || n.img, ...etiquetas(n.titulo, n.desc), ctx, tambien: [] };
           const imp = importancia(item); if (imp) item.imp = imp;
+          // ¿Lo que cuenta cae un día con actividad de la Selección en el Calendar? (ej. Nacional-Boca el día de la despedida de la sub-20)
+          if ((p.rol === 'sel' || p.rol === 'dt') && !item.rumor && eventosDia) {
+            for (const f of fechasEn(item.titulo + ' ' + item.desc + ' ' + ctx, ahora)) {
+              let evs = []; try { evs = await eventosDia(f); } catch (e) { evs = []; }
+              const ev = evs.find(e => !/^cumplea/i.test(e) && !/^complejo (am|pm)/i.test(e));
+              if (ev) { const [y, m, d] = f.split('-'); item.imp = { n: 1, motivo: 'Choca con el calendario', hacer: `El ${+d}/${+m} hay «${ev}» en el Calendar` }; break; }
+            }
+          }
           // ¿Misma historia que una que ya está? Se suma como «también en»
           const gemela = datos.items.concat(nuevas).find(x => x.nom === p.nom && Math.abs(Date.parse(x.t) - t) < 48 * 3600e3 && parecido(x.titulo, item.titulo) >= 0.45);
           if (gemela) {
@@ -311,4 +332,4 @@ function start({ jugClub, leer, guardar, base }) {
   };
 }
 
-module.exports = { start, parseBing, leerNota, nombra, esDeEl, importancia, TEMAS, consulta, etiquetas, parecido, turno, enFechaFifa, bloqueado, esUY };
+module.exports = { start, parseBing, leerNota, nombra, esDeEl, importancia, fechasEn, TEMAS, consulta, etiquetas, parecido, turno, enFechaFifa, bloqueado, esUY };

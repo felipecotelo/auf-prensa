@@ -1671,12 +1671,22 @@ app.get('/api/alertas/suscribir', async (req, res) => {
 
 // ── Noticias de los convocados de la Mayor + DT (16/12/2026, ver noticias-convocados.js): pestaña «Noticias» de la app ──
 let noticias = null;
+const _notiCalCache = {};
 try {
   noticias = require('./noticias-convocados').start({
     jugClub: async () => { const rows = JSON.parse(await sbRequest('GET', '/rest/v1/sync_data?key=eq.auf4_jugclub&select=value') || '[]'); return rows[0] ? JSON.parse(rows[0].value) : {}; },
     leer: async key => { const rows = JSON.parse(await sbRequest('GET', `/rest/v1/sync_data?key=eq.${encodeURIComponent(key)}&select=value`) || '[]'); return rows[0] ? JSON.parse(rows[0].value) : null; },
     guardar: (key, val) => sbRequest('POST', '/rest/v1/sync_data?on_conflict=key', [{ key, value: JSON.stringify(val), updated_at: new Date().toISOString() }], 'resolution=merge-duplicates'),
     base: 'https://baseceleste.up.railway.app',
+    // Títulos de los eventos de ese día en el Calendar «Selección | Planificación» (para avisar si una noticia choca con nuestra actividad)
+    eventosDia: async ymd => {
+      if (!GCAL_CALENDAR_ID) return [];
+      const c = _notiCalCache[ymd]; if (c && Date.now() - c.ts < 6 * 3600e3) return c.v;
+      const ini = new Date(ymd + 'T00:00:00-03:00').toISOString(), fin = new Date(Date.parse(ini) + 864e5).toISOString();
+      const r = await gcalRequest('GET', `/calendar/v3/calendars/${encodeURIComponent(GCAL_CALENDAR_ID)}/events?singleEvents=true&maxResults=100&timeMin=${encodeURIComponent(ini)}&timeMax=${encodeURIComponent(fin)}`);
+      const v = (r.items || []).filter(e => e.status !== 'cancelled').map(e => e.summary || '').filter(Boolean);
+      _notiCalCache[ymd] = { ts: Date.now(), v }; return v;
+    },
   });
 } catch (e) { console.warn('[noticias] no se pudo iniciar:', e.message); }
 app.get('/api/noticias', async (req, res) => {
