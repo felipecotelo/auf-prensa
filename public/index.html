@@ -3762,10 +3762,13 @@ html.auf-gate body { display:none !important }
   .f-btn,.pf-btn{background:#0F1A33;border-color:rgba(255,255,255,.12);color:rgba(239,243,248,.7)}
   .f-btn.active,.pf-btn.active{background:var(--cel);color:#060814;border-color:var(--cel)}
   /* Menú principal que nunca se corta: primero "Mi periplo" y "Links" pasan a solo ícono, después se compacta todo y se achica el buscador */
-  @media(max-width:1520px){ .nav-l0-global .nav-l0-txt{display:none} .nav-l0-global{padding:0 11px} .nav-l0 #gnav-q{width:100%!important} }
-  @media(max-width:1380px){ .nav-l0{gap:3px;padding-left:1rem;padding-right:1rem} .nav-l0-section{padding:0 10px;gap:6px;font-size:12px} .nav-l0 #gnav-wrap{flex:0 1 220px!important;min-width:120px} }
-  @media(max-width:1180px){ .nav-l0-section{padding:0 8px;gap:5px;font-size:11.5px} .nav-l0-section i{font-size:13px} .nav-l0 #gnav-wrap{flex:0 1 150px!important;min-width:100px} }
-  @media(max-width:1090px){ .nav-l0-section i{display:none} .nav-l0-section{padding:0 9px} .nav-l0-global{padding:0 9px} }
+  /* La fila entra entera en su columna (tope 1440 px): Mi periplo y Links van solo con ícono y las pestañas se ajustan por ancho */
+  .nav-l0{gap:3px} .nav-l0-section{padding:0 10px;gap:6px}
+  .nav-l0-global .nav-l0-txt{display:none} .nav-l0-global{padding:0 11px}
+  .nav-l0 #gnav-wrap{min-width:140px}
+  @media(max-width:1500px){ .nav-l0{padding-left:1rem;padding-right:1rem} .nav-l0-section{font-size:12px} }
+  @media(max-width:1435px){ .nav-l0-section{padding:0 8px;gap:5px;font-size:11.5px} .nav-l0-section i{font-size:13px} }
+  @media(max-width:1340px){ .nav-l0-section i{display:none} .nav-l0-section{padding:0 9px} .nav-l0-global{padding:0 9px} }
   /* Convocados de la Fecha FIFA de noviembre: retoques de acabado de la ficha (mismo tamaño y mismos datos; solo colores, formas y tipografía) */
   .fx-pro .p-card{background:radial-gradient(260px 150px at 100% 0,rgba(0,157,216,.2),transparent 65%),linear-gradient(180deg,#112038,#0D192E)!important;border:1px solid rgba(0,157,216,.3)!important;border-radius:16px!important}
   .fx-pro .p-card.fx-new{background:radial-gradient(260px 150px at 100% 0,rgba(252,211,77,.17),transparent 65%),linear-gradient(180deg,#112038,#0D192E)!important}
@@ -12378,11 +12381,15 @@ function _recDockRenderRaw(){
     </div>${filas}`;
   }
   if(!old) document.body.appendChild(d);
-  // Si el contenido de Inicio llega hasta donde está la tarjeta, se corre a la izquierda para no taparlo.
-  if(ib){
-    ib.style.paddingRight='';
-    if(!min){ const libre=window.innerWidth-ib.getBoundingClientRect().right; if(libre<406) ib.style.paddingRight=(406-libre)+'px'; }
-  }
+  _recDockAjuste();
+}
+// Si el contenido de Inicio llega hasta donde está la tarjeta, se corre a la izquierda para no taparlo. También corre al cambiar el ancho
+// o el zoom de la ventana: antes quedaba el corrimiento del ancho anterior y la tarjeta tapaba las horas (Felipe, 23/12/2026).
+function _recDockAjuste(){
+  const ib=document.getElementById('inicio-body'); if(!ib||!document.getElementById('inicio')?.classList.contains('active')) return;
+  const d=document.getElementById('rec-dock'), min=!!d&&d.offsetWidth<100;
+  const libre=window.innerWidth-ib.getBoundingClientRect().right;
+  ib.style.paddingRight=(d&&!min&&libre<406)?(406-libre)+'px':'';
 }
 // Tarjeta fija a la izquierda (espejo de Recordatorios): los partidos de HOY — los de las selecciones (Mayor y Juveniles, ya cargados en la web)
 // y los del fútbol uruguayo (Liga AUF, Segunda y Copa AUF). Solo aparece si hay partidos ese día, en pantallas anchas y solo en Inicio;
@@ -55393,8 +55400,9 @@ window.showSection=function(sec){
 let _mobLastW=window.innerWidth;
 window.addEventListener('resize',()=>{
   try{ _futDockRender(); }catch(_){}
+  try{ _recDockAjuste(); }catch(_){}
   const w=window.innerWidth;
-  if((w<=600)!==(_mobLastW<=600)){
+  if((w<=600)!==(_mobLastW<=600)||(w>=1100)!==(_mobLastW>=1100)){ // 1100: Recordatorios pasa de tarjeta fija a bloque de Inicio (_recWide)
     _mobLastW=w;
     const el=document.getElementById('inicio-body');
     if(el&&el.closest('.section')?.classList.contains('active'))renderInicio?.();
