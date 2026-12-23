@@ -95,6 +95,12 @@ function importancia(item) {
     if (!r.re.test(t) || (r.ctx && !r.ctx.test(t)) || (r.no && r.no.test(t))) continue;
     // De un convocado en su club solo avisa una lesión; lo demás, solo si la nota habla de la Selección
     if (item.rol === 'jug' && r.motivo !== 'Lesión' && !CTX_SEL.test(t)) continue;
+    // La lesión tiene que ser suya: en la misma frase que su nombre (no la de un compañero que la nota menciona)
+    if (item.rol === 'jug' && r.motivo === 'Lesión') {
+      const ap = variantes(item.nom).map(v => norm(v).split(' ').slice(-1)[0]);
+      const frases = String(item.titulo + '. ' + item.desc).split(/[.;:,!?¿¡]|\by ya que\b|\bya que\b|\bmientras\b/).map(norm);
+      if (!frases.some(f => r.re.test(f) && ap.some(a => (' ' + f + ' ').includes(' ' + a + ' ')))) continue;
+    }
     // Una lesión en el club no despierta a nadie de madrugada: sale a la mañana (grave solo si toca a la Selección)
     return { n: r.motivo === 'Lesión' && item.rol === 'jug' && !CTX_SEL.test(t) ? 1 : r.n, motivo: r.motivo, hacer: r.hacer };
   }
