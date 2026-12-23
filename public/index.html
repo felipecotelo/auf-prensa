@@ -25738,7 +25738,19 @@ function _juvClubReciente(nom){
     }));
     Object.values(window.COMP_DATA||{}).forEach(c=>{ const f=(c.convocados||[]).find(j=>j.nom===nom); if(f&&c.year) prob(c.year,10001,f.club); });
   }catch(_){}
-  return best?best.club:'';
+  if(best) return best.club;
+  // Sin club en esas listas (23/12/2026): el de los torneos que guardan sus propias listas (nómina sin año, convocatorias, preparación) o el de la lista larga del ciclo.
+  // Gana el año más nuevo y, dentro del año, la lista más formal. Dos clubes distintos en la misma lista = no se sabe, queda sin dato.
+  let alt=null;
+  const anio=t=>+((String(t||'').match(/(?:19|20)\d\d/g)||[]).pop()||0);
+  const probAlt=(yr,niv,js)=>{ const cs=[...new Set((js||[]).filter(j=>j&&j.nom===nom&&valido(j.club)&&!/^(retirado|fallecido)$/i.test(j.club.trim())).map(j=>_clubCorto(j.club)))]; if(!cs.length) return;
+    if(!alt||yr>alt.yr||(yr===alt.yr&&niv>alt.niv)) alt={yr,niv,club:cs.length===1?cs[0]:''}; };
+  try{
+    Object.values(window.COMP_DATA||{}).forEach(c=>{ const yr=anio(c.desde)||anio(c.fecha)||anio(c.year)||anio(c.id);
+      probAlt(yr,4,c.convocados); (c.convocatorias||[]).forEach((v,i)=>probAlt(yr,3-i/100,v.jugadores)); probAlt(yr,2,c.preparacion); probAlt(yr,1,c.lista); });
+    Object.values(window.JUVENILES||{}).forEach(cd=>Object.entries(cd.anos||{}).forEach(([yr,a])=>probAlt(anio(yr),0,a.lista)));
+  }catch(_){}
+  return alt?alt.club:'';
 }
 // Datos juveniles de una persona (club con Transfermarkt, torneos con PJ de la Pizarra, convocatorias por categoría y ciclo). Los usa la ficha completa única (15/12/2026).
 function _juvFichaDatos(nom){
