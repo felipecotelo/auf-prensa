@@ -49480,7 +49480,7 @@ function renderPrensa(){
 // ═══════════════════════════════════════════════════════════════════════════
 // NOTICIAS — prensa de los convocados de la Mayor + el DT (Felipe, 16/12/2026: «entrar, ver, copiar el link fácil y
 // mandarlo al grupo de WhatsApp»). Las busca el servidor solo (noticias-convocados.js: 8h, 13h y 19h; cada 3 h en Fecha
-// FIFA) y las da por /api/noticias. Una tarjeta por nota con link directo al medio y «Copiar link».
+// FIFA; temas de la Selección cada hora, con aviso al celu si son importantes: `imp`) y las da por /api/noticias. Una tarjeta por nota con link directo al medio y «Copiar link».
 // Escritorio: sección «Noticias». Celular: cuarta pestaña de abajo.
 // ═══════════════════════════════════════════════════════════════════════════
 (function(){
@@ -49525,6 +49525,9 @@ function renderPrensa(){
 .nw-tag.nueva{background:rgba(0,180,237,.2);color:#8AD8FF}
 .nw-tag.rumor{background:rgba(252,211,77,.16);color:#FCD34D}
 .nw-tag.desc{background:rgba(248,113,113,.16);color:#F87171}
+.nw-tag.imp{background:rgba(251,146,60,.18);color:#FDBA74}
+.nw-tag.imp.grave{background:rgba(248,113,113,.2);color:#F87171}
+.nw-hacer{font-size:12px;font-weight:700;color:#FDBA74;margin-top:6px}
 .nw-h{display:block;font-size:16px;font-weight:800;line-height:1.3;color:#EFF3F8;text-decoration:none;margin-top:9px}
 .nw-h:hover{text-decoration:underline}
 .nw-desc{font-size:13.5px;line-height:1.5;color:rgba(239,243,248,.62);margin-top:6px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -49554,16 +49557,18 @@ function renderPrensa(){
   function pintar(elId){
     const el=document.getElementById(elId); if(!el) return; css();
     const d=_nwData;
-    const head=`<div class="nw-top"><div><div class="nw-eti">· Prensa de los convocados</div><div class="nw-tit">Noticias</div>
+    const head=`<div class="nw-top"><div><div class="nw-eti">· Prensa de la Selección</div><div class="nw-tit">Noticias</div>
       <div class="nw-sub">${d?`Actualizado ${esc(actTxt(d.act))} · próxima ${esc(_hFmt(d.proxima||''))}${d.fechaFifa?' · Fecha FIFA: cada 3 h':''}`:'Cargando…'}</div></div>
       <button class="nw-btn" onclick="window._noticiasActualizar(this,'${elId}')" title="Buscar notas nuevas ahora"><i class="ti ti-refresh"></i><span>Actualizar</span></button></div>`;
     if(!d){ el.innerHTML=`<div class="nw-wrap">${head}</div>`; return; }
     const items=d.items||[];
-    if(_nwFiltro && !items.some(n=>n.nom===_nwFiltro)) _nwFiltro='';
+    if(_nwFiltro && _nwFiltro!=='__imp' && !items.some(n=>n.nom===_nwFiltro)) _nwFiltro='';
+    const nImp=items.filter(n=>n.imp).length;
     const cuenta={}; items.forEach(n=>{ cuenta[n.nom]=(cuenta[n.nom]||0)+1; });
     const chips=`<div class="nw-chips"><button class="nw-chip${_nwFiltro?'':' on'}" onclick="window._noticiasFiltro('','${elId}')">Todas<b>${items.length}</b></button>`+
+      (nImp?`<button class="nw-chip${_nwFiltro==='__imp'?' on':''}" style="border-color:rgba(251,146,60,.5)" onclick="window._noticiasFiltro('__imp','${elId}')">Importantes<b>${nImp}</b></button>`:'')+
       Object.keys(cuenta).sort((a,b)=>cuenta[b]-cuenta[a]||a.localeCompare(b)).map(nom=>`<button class="nw-chip${_nwFiltro===nom?' on':''}" data-n="${esc(nom)}" onclick="window._noticiasFiltro(this.dataset.n,'${elId}')">${esc(apellido(nom))}<b>${cuenta[nom]}</b></button>`).join('')+`</div>`;
-    const lista=items.filter(n=>!_nwFiltro||n.nom===_nwFiltro);
+    const lista=items.filter(n=>!_nwFiltro||(_nwFiltro==='__imp'?!!n.imp:n.nom===_nwFiltro));
     if(!lista.length){ el.innerHTML=`<div class="nw-wrap">${head}<div class="nw-vacio">${d.act?'No hay notas de los convocados en los últimos días.':'La primera búsqueda sale en el próximo horario (o tocá «Actualizar»).'}</div></div>`; return; }
     const ultima=d.act;
     const porDia={}; lista.forEach(n=>{ const k=ymdMvd(n.t); (porDia[k]=porDia[k]||[]).push(n); });
@@ -49578,10 +49583,11 @@ function renderPrensa(){
         return `<div class="nw-card${cls}">
           <div class="nw-body">
             ${n.img?`<a class="nw-imgw" href="${esc(n.url)}" target="_blank" rel="noopener"><img class="nw-img" src="${esc(n.img)}" alt="" loading="lazy" onerror="this.parentNode.remove()"></a>`:''}
-            <div class="nw-top2"><span class="nw-medio">${esc(n.medio)}</span><span class="nw-fecha">${esc(fechaCorta(n.t))} · ${esc(horaMvd(n.t))}</span>${nueva?'<span class="nw-tag nueva">NUEVA</span>':''}${n.rumor?'<span class="nw-tag rumor">RUMOR · SIN CONFIRMAR</span>':''}${n.descartado?'<span class="nw-tag desc">DESCARTADO</span>':''}</div>
+            <div class="nw-top2"><span class="nw-medio">${esc(n.medio)}</span><span class="nw-fecha">${esc(fechaCorta(n.t))} · ${esc(horaMvd(n.t))}</span>${nueva?'<span class="nw-tag nueva">NUEVA</span>':''}${n.rumor?'<span class="nw-tag rumor">RUMOR · SIN CONFIRMAR</span>':''}${n.descartado?'<span class="nw-tag desc">DESCARTADO</span>':''}${n.imp?`<span class="nw-tag imp${n.imp.n>=2?' grave':''}">${esc(n.imp.motivo.toUpperCase())}</span>`:''}</div>
             <a class="nw-h" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.titulo)}</a>
             ${n.desc?`<div class="nw-desc">${esc(String(n.desc).replace(/\s*\.\.\.$|\s*…$/,'…'))}</div>`:''}
-            <div class="nw-kick"><span>${esc(n.nom)}</span><span class="club">· ${esc(n.club||'')}</span></div>
+            <div class="nw-kick"><span>${esc(n.nom)}</span>${n.rol==='sel'?'':`<span class="club">· ${esc(n.club||'')}</span>`}</div>
+            ${n.imp?`<div class="nw-hacer"><i class="ti ti-arrow-right"></i> ${esc(n.imp.hacer)}</div>`:''}
             <div class="nw-acc">
               <button class="nw-lnk" data-id="${esc(n.id)}" onclick="window._noticiasCopiar(this)">Copiar link <i class="ti ti-copy"></i></button>
               <a class="nw-lnk" href="${esc(n.url)}" target="_blank" rel="noopener">Abrir la nota <i class="ti ti-arrow-up-right"></i></a>

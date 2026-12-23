@@ -55,6 +55,35 @@ const BLOQUEO = ['soydelrojo', 'vamosriver', 'planetaboca', 'lavozdeboca', 'hinc
   'instagram.com', 'tiktok.com', 'rousingthekop', 'fansided', 'thisisanfield', 'empireofthekop', 'anfieldwatch', 'sbnation', 'liverpool.com', 'madridistareal', 'managingmadrid', 'barcablaugranes', 'youtube.com', 'news.google.', 'bing.com', 'blogspot.', 'wordpress.com', 'medium.com'];
 const UY_HOSTS = ['tenfield.com', 'teledoce.com', 'montevideo.com.uy'];
 
+// Temas de la Selección más allá de los convocados (Felipe, 23/12/2026: «llamarme la atención si alguna noticia que habla de
+// selección no la vi»). Se buscan cada hora; avisan al celu solo si son importantes (ver `importancia`). Suárez y Godín no van.
+const TEMAS = [
+  { nom: 'Selección', rol: 'sel', club: 'Selección uruguaya', vars: ['seleccion uruguaya', 'seleccion de uruguay', 'la celeste'], q: ['"selección uruguaya"', '"selección de Uruguay"'] },
+  { nom: 'Juveniles', rol: 'sel', club: 'Selecciones juveniles', vars: ['sub 20', 'sub 17', 'sub 16', 'sub 15', 'sub20', 'sub17', 'sub 23', 'preolimpic'], q: ['"Uruguay sub 20" OR "sub 20 uruguaya" OR "sub-20 de Uruguay"', '"Uruguay sub 17" OR "sub 17 uruguaya" OR "Uruguay sub 15" OR "sub 16 uruguaya"'] },
+  { nom: 'AUF', rol: 'sel', club: 'AUF', vars: ['auf', 'asociacion uruguaya de futbol', 'complejo celeste'], q: ['"Asociación Uruguaya de Fútbol" OR "Complejo Celeste"', 'AUF selección OR AUF calendario OR AUF fixture'], filtro: /\b(seleccion\w*|celeste|complejo|sub ?\d\d|calendario|fixture|fecha\w*|sede|amistoso|forlan)\b/ },
+];
+const RE_CTX_TEMA = /\b(urugua\w*|auf|charrua\w*|complejo celeste)\b/;
+
+// ¿Hay que llamarle la atención a Felipe? 2 = grave (avisa también de madrugada), 1 = importante, 0 = queda solo en la pestaña.
+const IMP = [
+  { n: 2, motivo: 'Lesión', hacer: 'Confirmar con el cuerpo médico antes de responder consultas', re: /\b(lesion\w*|desgarr\w*|rotura|ruptura|ligamento\w*|operad\w*|cirugia|quirofano|se pierde|injur\w*|fractura\w*)\b/, solo: ['jug', 'dt', 'sel'] },
+  { n: 2, motivo: 'Polémica', hacer: 'Tenerlo a mano por si llaman de la prensa', re: /\b(polemic\w*|escandal\w*|denunci\w*|sancion\w*|investigac\w*|racis\w*|violencia|pelea|agresion|detenid\w*|doping|indisciplina|repudio|insult\w*|apunto contra|disparo contra|critic\w*|apuntó)\b/ },
+  { n: 1, motivo: 'Fecha, sede o rival', hacer: 'Revisar la app y el Calendar «Selección | Planificación»', re: /\b(cambio de fecha|nueva fecha|reprogram\w*|posterg\w*|adelant\w*|suspend\w*|cambio de sede|nueva sede|se jugara en|confirm\w* rival|rival confirmado|amistoso\w*|choca|superpon\w*|coincid\w*|despedida|fixture|calendario)\b/, solo: ['dt', 'sel'] },
+  { n: 1, motivo: 'Convocatoria', hacer: 'Chequearla contra la lista de la app', re: /\b(convoca\w*|nomina|preseleccion\w*|lista de (convocados|reservados|jugadores))\b/, solo: ['dt', 'sel'] },
+  { n: 1, motivo: 'Habló de la Selección', hacer: 'Ver si conviene compartirlo o si trae consultas', re: /\b(dijo|declar\w*|hablo|afirmo|aseguro|confes\w*|reconocio|entrevista|mensaje)\b/, ctx: /\b(seleccion|celeste|forlan|mundial|eliminatorias|convocatoria)\b/, solo: ['jug'] },
+  { n: 1, motivo: 'Oportunidad de contenido', hacer: 'Posible pieza para redes', re: /\b(record\w*|historic\w*|hito|centenario|homenaje|premio|premiad\w*|elegido|galardon\w*|nominad\w*|mejor jugador)\b/ },
+];
+function importancia(item) {
+  if (item.rumor) return null;                       // los rumores no avisan (quedan «sin confirmar» en la pestaña)
+  const t = norm(item.titulo + ' ' + item.desc);
+  for (const r of IMP) {
+    if (r.solo && !r.solo.includes(item.rol)) continue;
+    if (!r.re.test(t) || (r.ctx && !r.ctx.test(t))) continue;
+    return { n: r.n, motivo: r.motivo, hacer: r.hacer };
+  }
+  return null;
+}
+
 const RE_RUMOR = /\b(interes\w*|lo quiere|quiere a|quieren a|podria\w*|pretend\w*|negoci\w*|sonde\w*|candidat\w*|apunta a|en la mira|rumor\w*|oferta\w*|tras los pasos|seduce|suena|lo busca|buscan a|interesse|proposta|sondagem|interest\w*|linked|offer\w*|target\w*|eyeing|bid|rumou?r\w*|consider\w*|monitor\w*|keen)\b/;
 const RE_DESMENT = /\b(desmient\w*|descart\w*|no sera|no llegara|se cae|se cayo|cerro la puerta|no esta en venta|niega\w*|nego|no hay negociacion\w*|no hay oferta|sin chances)\b/;
 
@@ -73,9 +102,11 @@ const esUY = u => { const h = host(u); return /\.uy$/.test(h) || UY_HOSTS.some(x
 const bloqueado = u => { const h = host(u); return !h || BLOQUEO.some(b => h.includes(b)); };
 const claveUrl = u => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, '') + x.pathname).replace(/\/$/, '').toLowerCase(); } catch (e) { return String(u); } };
 
-function variantes(nom) { return ALIAS[nom] || [nom]; }
-function consulta(nom) { return variantes(nom).map(v => `"${v}"`).join(' OR '); }
-function nombra(nom, texto) { const t = ' ' + norm(texto) + ' '; return variantes(nom).some(v => t.includes(' ' + norm(v) + ' ')); }
+const temaDe = nom => TEMAS.find(x => x.nom === nom);
+function variantes(nom) { const tm = temaDe(nom); return tm ? tm.vars : (ALIAS[nom] || [nom]); }
+function consultas(nom) { const tm = temaDe(nom); return tm ? tm.q : [variantes(nom).map(v => `"${v}"`).join(' OR ')]; }
+function consulta(nom) { return consultas(nom)[0]; }
+function nombra(nom, texto) { const t = ' ' + norm(texto) + ' '; return variantes(nom).some(v => t.includes(' ' + norm(v) + (temaDe(nom) ? '' : ' '))); }
 const clubTokens = club => norm(club).split(' ').filter(w => w.length >= 4 && !GENERICAS.has(w));
 // ¿La nota es de verdad sobre este convocado? Lo nombra, no es un homónimo conocido y tiene contexto (su club o la Selección)
 function esDeEl(p, texto) {
@@ -83,6 +114,7 @@ function esDeEl(p, texto) {
   const t = norm(texto);
   if (HOMONIMOS[p.nom] && HOMONIMOS[p.nom].test(t)) return false;
   if (p.rol === 'dt') return true;
+  if (p.rol === 'sel') { const tm = temaDe(p.nom); return RE_CTX_TEMA.test(t) && (!tm || !tm.filtro || tm.filtro.test(t)); }
   const w = ' ' + t + ' ';
   return RE_CTX.test(t) || clubTokens(p.club).some(c => w.includes(' ' + c + ' '));
 }
@@ -132,11 +164,11 @@ function get(url, { max = 600000, redir = 4, timeout = 12000 } = {}) {
 }
 const pausa = ms => new Promise(r => setTimeout(r, ms));
 
-function ntfy(titulo, texto, click) {
+function ntfy(titulo, texto, click, prio) {
   return new Promise(resolve => {
     const t = topic(); if (!t) return resolve(false);
     const body = Buffer.from(texto, 'utf8');
-    const req = https.request({ hostname: 'ntfy.sh', path: '/' + t, method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': body.length, Title: encodeURIComponent(titulo), 'X-Tags': 'newspaper', 'X-Priority': '3', Click: click } }, r => { r.resume(); resolve(r.statusCode < 300); });
+    const req = https.request({ hostname: 'ntfy.sh', path: '/' + t, method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': body.length, Title: encodeURIComponent(titulo), 'X-Tags': 'newspaper', 'X-Priority': prio || '3', Click: click } }, r => { r.resume(); resolve(r.statusCode < 300); });
     req.on('error', () => resolve(false)); req.setTimeout(15000, () => { req.destroy(); resolve(false); }); req.end(body);
   });
 }
@@ -156,6 +188,7 @@ function turno(ahora, fifa) {
   const { ymd, h } = mvd(ahora); const hs = (fifa ? HORAS_FIFA : HORAS).filter(x => x <= h);
   return hs.length ? `${ymd} ${hs[hs.length - 1]}h` : null;
 }
+const horaClave = ahora => { const { ymd, h } = mvd(ahora); return `${ymd} ${h}h`; };
 function proximo(ahora, fifa) {
   const { h } = mvd(ahora); const lst = fifa ? HORAS_FIFA : HORAS; const nx = lst.find(x => x > h);
   return nx != null ? `${nx}h` : `mañana ${lst[0]}h`;
@@ -186,22 +219,22 @@ function start({ jugClub, leer, guardar, base }) {
     return { ev, lista: out };
   }
 
-  async function correr(motivo) {
+  async function correr(motivo, soloTemas) {
     if (corriendo) return { ok: false, error: 'ya está corriendo' };
     corriendo = true; const ini = Date.now(); let nuevas = [], errores = 0, buscadas = 0;
     try {
       await cargar();
-      const ahora = new Date(), { lista } = await personas();
+      const ahora = new Date(), lista = (soloTemas ? [] : (await personas()).lista).concat(TEMAS);
       const vistos = new Set(datos.vistos || []);
-      for (const p of lista) {
-        const r = await get(`https://www.bing.com/news/search?q=${encodeURIComponent(consulta(p.nom))}&format=rss&setlang=es&cc=UY&qft=${encodeURIComponent('sortbydate="1"')}`, { max: 400000 });
+      for (const [p, q] of lista.flatMap(p => consultas(p.nom).map(q => [p, q]))) {
+        const r = await get(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=es&cc=UY&qft=${encodeURIComponent('sortbydate="1"')}`, { max: 400000 });
         await pausa(PAUSA_BUSQUEDA);
         if (r.status !== 200 || !/<rss/.test(r.body || '')) { errores++; continue; }
         buscadas++;
         const cands = parseBing(r.body).filter(n => n.t && ahora - n.t <= VENTANA_MS + 6 * 3600e3 && !bloqueado(n.url) && !/\/embed\//.test(n.url) && nombra(p.nom, n.titulo + ' ' + n.desc) && !vistos.has(claveUrl(n.url)));
         let tomadas = 0;
         for (const n of cands) {
-          if (tomadas >= MAX_POR_PERSONA) break;
+          if (tomadas >= (p.rol === 'sel' ? 8 : MAX_POR_PERSONA)) break;
           vistos.add(claveUrl(n.url));
           const nota = await get(n.url); await pausa(PAUSA_NOTA);
           if (nota.status === 404 || nota.status === 410) continue;
@@ -214,6 +247,7 @@ function start({ jugClub, leer, guardar, base }) {
           const url = /^https?:\/\//.test(info.canon || '') && host(info.canon) === host(final) && !/\/embed\//.test(info.canon) ? info.canon : final;
           const medio = n.medio.replace(/\s+on MSN$/i, '') || host(url);
           const item = { id: claveUrl(url), t: new Date(t).toISOString(), tAdd: ahora.toISOString(), nom: p.nom, rol: p.rol, club: p.club, titulo: n.titulo, desc: n.desc, medio, url, uy: esUY(url), img: (/^https:\/\//.test(info.img || '') ? info.img : '') || n.img, ...etiquetas(n.titulo, n.desc), ctx, tambien: [] };
+          const imp = importancia(item); if (imp) item.imp = imp;
           // ¿Misma historia que una que ya está? Se suma como «también en»
           const gemela = datos.items.concat(nuevas).find(x => x.nom === p.nom && Math.abs(Date.parse(x.t) - t) < 48 * 3600e3 && parecido(x.titulo, item.titulo) >= 0.45);
           if (gemela) {
@@ -234,10 +268,23 @@ function start({ jugClub, leer, guardar, base }) {
       datos.items = nuevas.concat(datos.items).filter(x => Date.parse(x.t) >= corte).sort((a, b) => Date.parse(b.t) - Date.parse(a.t)).slice(0, 400);
       datos.vistos = [...vistos].slice(-4000);
       datos.act = ahora.toISOString();
-      if (motivo !== 'manual') datos.turno = turno(ahora, enFechaFifa(html(), ahora));
+      if (motivo !== 'manual' && !soloTemas) datos.turno = turno(ahora, enFechaFifa(html(), ahora));
+      if (soloTemas) datos.turnoTemas = horaClave(ahora);
       datos.corridas = [{ t: datos.act, motivo, nuevas: nuevas.length, buscadas, errores, seg: Math.round((Date.now() - ini) / 1000) }].concat(datos.corridas || []).slice(0, 20);
       try { await guardar(KEY, datos); } catch (e) { console.warn('[noticias] no se pudo guardar:', e.message); }
-      if (nuevas.length && buscadas) {
+      // Avisos de lo importante: uno por nota (la misma historia en otro medio ya quedó como «también en»). De madrugada (0 a 7h)
+      // solo lo grave; lo demás queda pendiente y sale en la primera corrida desde las 8h.
+      const noche = mvd(ahora).h < 8;
+      const aAvisar = datos.items.filter(x => x.imp && !x.avisado && ahora - Date.parse(x.t) <= VENTANA_MS && (!noche || x.imp.n >= 2)).slice(0, 4);
+      for (const x of aAvisar) {
+        const quien = x.rol === 'sel' ? x.nom : x.nom.split(' ').slice(-1)[0];
+        const ok = await ntfy(`${x.imp.n >= 2 ? '🚨' : '⚠️'} ${x.imp.motivo} · ${quien}`, `${x.titulo}\n${x.medio}\n→ ${x.imp.hacer}`, x.url, x.imp.n >= 2 ? '5' : '4');
+        if (ok) x.avisado = ahora.toISOString();
+      }
+      if (aAvisar.length) { try { await guardar(KEY, datos); } catch (e) {} }
+      const comunes = nuevas.filter(n => n.rol !== 'sel' && !n.avisado);
+      if (!soloTemas && comunes.length && buscadas) {
+        nuevas = comunes;
         const ej = nuevas.slice(0, 3).map(n => `· ${n.nom.split(' ').slice(-1)[0]}: ${n.titulo}`).join('\n');
         await ntfy(`📰 ${nuevas.length} ${nuevas.length === 1 ? 'nota nueva' : 'notas nuevas'} de los convocados`, ej + (nuevas.length > 3 ? `\n… y ${nuevas.length - 3} más` : ''), base + '/#noticias');
       }
@@ -251,6 +298,7 @@ function start({ jugClub, leer, guardar, base }) {
       await cargar();
       const ahora = new Date(), t = turno(ahora, enFechaFifa(html(), ahora));
       if (t && t !== datos.turno) await correr('turno ' + t);
+      else if (horaClave(ahora) !== datos.turnoTemas) await correr('temas ' + horaClave(ahora), true);
     } catch (e) { console.warn('[noticias] tick:', e.message); }
   }
   setTimeout(tick, 60 * 1000);
@@ -262,4 +310,4 @@ function start({ jugClub, leer, guardar, base }) {
   };
 }
 
-module.exports = { start, parseBing, leerNota, nombra, esDeEl, consulta, etiquetas, parecido, turno, enFechaFifa, bloqueado, esUY };
+module.exports = { start, parseBing, leerNota, nombra, esDeEl, importancia, TEMAS, consulta, etiquetas, parecido, turno, enFechaFifa, bloqueado, esUY };
