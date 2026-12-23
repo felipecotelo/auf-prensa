@@ -11548,6 +11548,11 @@ function _recAtencionesDerivados(){
     const hhmm=m=>pad(Math.min(23,Math.floor(m/60)))+':'+pad(m%60);
     (typeof _pwGetAll==='function'?_pwGetAll():[]).forEach(vw=>{
       (vw.solicitudes||[]).forEach((a,i)=>{
+        const P=a.publicacion||'';
+        if(a.tipoAten==='podcast'&&/^\d{4}-\d{2}-\d{2}$/.test(P)&&P>=_recSumarDias(TODAY,-3)&&P<=_recSumarDias(TODAY,7)&&['aprobada','agendada','reagendada','realizada'].includes(a.estado||'')){
+          const idP=`aten-link|${vw.id}|${i}`, mnP=manual[idP]||{}, okP=!!a.link||!!mnP.hecho;
+          out.push({id:idP,titulo:`Agregar el link del podcast: ${a.programa||'Podcast'}`,detalle:`Se publica el ${_covDia(P)}${a.protagonistaLabel?' · '+a.protagonistaLabel:''}`,vence:P,hora:'18:00',etiqueta:'Prensa',hecho:okP,hechoEn:okP?(mnP.hechoEn||new Date().toISOString()):null});
+        }
         const est=a.estado||''; if(!['aprobada','agendada','reagendada','realizada'].includes(est)) return;
         const D=String(a.fecha||a.diaAsignado||a.recibido||'').slice(0,10); if(!/^\d{4}-\d{2}-\d{2}$/.test(D)) return;
         if(D<_recSumarDias(TODAY,-3)||D>_recSumarDias(TODAY,7)) return;
@@ -11558,6 +11563,7 @@ function _recAtencionesDerivados(){
           const id=`aten-pre|${vw.id}|${i}`, mn=manual[id]||{};
           out.push({id,titulo:`Atención de prensa: ${prog}${quien?' con '+quien:''}`,detalle:det,vence:D,hora:base!=null?hhmm(Math.max(6*60,base-150)):'09:00',etiqueta:'Prensa',hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
         }
+        if(a.tipoAten==='podcast') return; // el link se pide el día que se publica (abajo)
         const idL=`aten-link|${vw.id}|${i}`, mnL=manual[idL]||{}, linkOk=!!a.link||!!mnL.hecho;
         out.push({id:idL,titulo:`Agregar el link de la nota a la atención: ${prog}`,detalle:det+' · después de que salga al aire',vence:D,hora:base!=null?hhmm(Math.min(23*60+30,base+210)):'18:00',etiqueta:'Prensa',hecho:linkOk,hechoEn:linkOk?(mnL.hechoEn||new Date().toISOString()):null});
       });
@@ -52063,6 +52069,23 @@ window._pwQPick=_pwQPick; window._pwQDel=_pwQDel; window._pwQShow=_pwQShow; wind
 // ── Registro libre: vista y CRUD de atenciones ────────────────────────────────
 const _pwFmtAten={presencial:'Presencial',zoom:'Zoom',telefonica:'Telefónica',movil:'Móvil',escrita:'Escrita'};
 let _pwAtenEditIdx=null;
+// Tipo de atención (Felipe, 23/12/2026, pedido de un podcast): el podcast no pide medio sino quién conduce. Las cargadas
+// antes no tienen tipo y se ven como siempre.
+const _pwTipoAten={nota:'Nota',podcast:'Podcast',streaming:'Streaming',otro:'Otro'};
+const _pwCoordAten={prensa:'Prensa',directo:'Directo con el protagonista'};
+const _PW_DURACIONES=[15,30,60];
+// Seguimiento de una atención con tipo: autorizada → grabación/nota → publicación → link
+function _pwAtenPasos(a){
+  if(!a.tipoAten||['rechazada','descartada','no_realizada'].includes(a.estado)) return null;
+  const hoy=_hoyLocal(), link=!!a.link, sale=!!a.publicacion&&a.publicacion<=hoy, hecha=!!a.realizada||a.estado==='realizada';
+  const dm=f=>f?f.slice(8,10)+'/'+f.slice(5,7):'';
+  return [
+    {t:'Autorizada',ok:hecha||link||['aprobada','agendada','reagendada'].includes(a.estado),f:''},
+    {t:a.tipoAten==='podcast'?'Grabación':'Nota',ok:hecha||link,f:dm(a.fecha)},
+    {t:'Publicación',ok:link||sale,f:dm(a.publicacion)},
+    {t:'Link',ok:link,f:''},
+  ];
+}
 
 function _renderVentanaRegistro(vw, list){
   const el=document.getElementById('prensa-body'); if(!el) return;
@@ -52087,7 +52110,7 @@ function _renderVentanaRegistro(vw, list){
     const chip=(ic,t)=>t?`<span style="display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:rgba(239,243,248,.85);border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);border-radius:999px;padding:3px 10px"><i class="ti ti-${ic}" style="font-size:13px;color:${col}"></i>${t}</span>`:'';
     const est=estCfg?`<span style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:${_ec[a.estado]||col};border:1px solid ${(_ec[a.estado]||col)}66;background:${(_ec[a.estado]||col)}1A;border-radius:999px;padding:3px 10px;white-space:nowrap">${estCfg.label.replace('✓ ','')}</span>`:'';
     const _fFmt=d=>String(d||'').split('-').reverse().join('/');
-    const fechaTxt=a.fecha?[fechaDisp,a.hora].filter(Boolean).join(' · '):(a.coordinando?'Coordinando fecha':a.recibido?'Pedido para el '+_fFmt(a.recibido):'');
+    const fechaTxt=a.fecha?[fechaDisp,a.hora].filter(Boolean).join(' · '):(a.coordinando?(a.tipoAten?'Sin fecha todavía':'Coordinando fecha'):a.recibido?'Pedido para el '+_fFmt(a.recibido):'');
     // Quién participa: avatar + nombre + cargo (sale de la base de personas)
     const _quienes=String(a.protagonistaLabel||a.quien||((vw.personLabel&&!/,/.test(vw.personLabel))?vw.personLabel:'')).split(',').map(x=>x.trim()).filter(Boolean);
     let _opts=[]; try{ _opts=_pwPersonOptions(); }catch(_){}
@@ -52097,6 +52120,13 @@ function _renderVentanaRegistro(vw, list){
       const ini=o.label.split(' ').map(w=>w[0]).slice(0,2).join('');
       return `<span style="display:inline-flex;align-items:center;gap:8px;border:1px solid ${col}66;background:${col}14;border-radius:999px;padding:3px 12px 3px 3px"><span style="position:relative;width:26px;height:26px;border-radius:50%;overflow:hidden;background:#1B2D50;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#8AD8FF;flex-shrink:0">${ini}${foto?`<img src="${foto}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover" onerror="this.remove()">`:''}</span><span style="display:flex;flex-direction:column;line-height:1.15"><b style="font-size:12.5px;color:#F4F7FB">${o.label}</b>${o.rol?`<span style="font-size:10.5px;color:rgba(239,243,248,.6)">${o.rol}</span>`:''}</span></span>`;
     }).join('');
+    const tipoLbl=_pwTipoAten[a.tipoAten]||'', esPod=a.tipoAten==='podcast';
+    const lineaMedio=[esPod?tipoLbl:'',esPod?a.conduce:'',a.medio].filter(Boolean).join(' · ');
+    const pasos=_pwAtenPasos(a), pasoAct=pasos?pasos.findIndex(x=>!x.ok):-1;
+    const pasosHtml=pasos?`<div style="margin-top:16px;position:relative;display:flex"><div style="position:absolute;top:11px;left:12.5%;right:12.5%;height:2px;background:rgba(255,255,255,.14)"></div>${pasos.map((x,i)=>{
+      const c=x.ok?'#4ADE80':i===pasoAct?col:'rgba(239,243,248,.5)';
+      return `<div style="flex:1;min-width:0;text-align:center;position:relative"><div style="width:22px;height:22px;box-sizing:border-box;border-radius:50%;margin:0 auto 6px;display:flex;align-items:center;justify-content:center;font-size:13px;background:${x.ok?'#4ADE80':'#10182C'};color:#0A1022;border:2px solid ${x.ok||i===pasoAct?c:'rgba(255,255,255,.25)'}">${x.ok?'<i class="ti ti-check"></i>':''}</div><div style="font-size:11px;font-weight:700;color:${c}">${x.t}</div>${x.f?`<div style="font-size:10.5px;color:rgba(239,243,248,.6)">${x.f}</div>`:''}</div>`;
+    }).join('')}</div>`:'';
     // Datos del programa (base de Medios): periodistas, productores y cuándo sale al aire
     let progInfo='';
     try{
@@ -52108,7 +52138,7 @@ function _renderVentanaRegistro(vw, list){
         const pill=(t,h)=>`<span ${h?'data-h="1" ':''}style="${h?'display:none;':''}font-size:11.5px;font-weight:600;color:rgba(239,243,248,.9);border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);border-radius:999px;padding:3px 10px;white-space:nowrap">${t}</span>`;
         const grupo=(ic,l,arr)=>{ if(!arr.length) return ''; const N=4, vis=arr.slice(0,N), ocu=arr.slice(N);
           return `<div style="min-width:0"><div style="display:flex;align-items:center;gap:6px;font-size:9.5px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:${col};margin-bottom:6px"><i class="ti ti-${ic}" style="font-size:13px"></i>${l}</div><div style="display:flex;flex-wrap:wrap;gap:5px">${vis.map(t=>pill(t)).join('')}${ocu.map(t=>pill(t,1)).join('')}${ocu.length?`<span onclick="this.parentNode.querySelectorAll('[data-h]').forEach(e=>e.style.display='inline-block');this.remove()" style="cursor:pointer;font-size:11.5px;font-weight:700;color:${col};border:1px dashed ${col}88;border-radius:999px;padding:3px 10px">+${ocu.length} más</span>`:''}</div></div>`; };
-        const inner=grupo('microphone','Periodistas',per)+grupo('users','Productores',pro)+grupo('clock','Sale al aire',emi?[emi]:[]);
+        const inner=(esPod?'':grupo('microphone','Periodistas',per)+grupo('users','Productores',pro))+grupo('clock','Sale al aire',emi?[emi]:[]);
         if(inner) progInfo=`<div style="margin-top:14px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 18px">${inner}</div>`;
       }
     }catch(_){}
@@ -52116,13 +52146,14 @@ function _renderVentanaRegistro(vw, list){
       <div style="display:flex;align-items:flex-start;gap:10px">
         <div style="flex:1;min-width:0">
           <div style="font-family:'Space Grotesk','Inter',sans-serif;font-size:18px;font-weight:700;letter-spacing:-.02em;line-height:1.2;${a.realizada?'text-decoration:line-through;text-decoration-color:rgba(255,255,255,.3)':''}">${progLine}</div>
-          ${a.medio?`<div style="font-size:12.5px;color:${col};font-weight:700;margin-top:2px">${a.medio}</div>`:''}
+          ${lineaMedio?`<div style="font-size:12.5px;color:${col};font-weight:700;margin-top:2px">${lineaMedio}</div>`:''}
         </div>
         ${est}
         <button onclick="_pwAtenToggle('${vw.id}',${ri})" title="${a.realizada?'Quitar realizada':'Marcar como realizada'}" style="border:none;background:none;cursor:pointer;padding:0;font-size:22px;line-height:1;color:${a.realizada?'#4ADE80':'rgba(239,243,248,.4)'}"><i class="ti ti-${a.realizada?'circle-check-filled':'circle-check'}"></i></button>
       </div>
       ${personasHtml?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:12px">${personasHtml}</div>`:''}
-      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${chip('calendar-event',fechaTxt)}${chip('phone-call',fmtLabel)}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${chip('calendar-event',fechaTxt)}${chip('phone-call',fmtLabel)}${chip('clock',a.duracion?a.duracion+' min':'')}${chip('users',a.coordina==='directo'?'Coordinan directo':a.coordina==='prensa'?'Coordina Prensa':'')}</div>
+      ${pasosHtml}
       ${progInfo}
       ${a.notas?`<div style="margin-top:12px;padding:2px 0 2px 12px;border-left:2px solid ${col}99;font-size:12.5px;color:rgba(239,243,248,.82);line-height:1.5;white-space:pre-wrap">${a.notas}</div>`:''}
       <div style="display:flex;align-items:center;gap:8px;margin-top:10px">
@@ -52168,13 +52199,23 @@ function _pwEnsureAtenModal(){
         <button onclick="_pwAtenClose()" style="border:none;background:none;cursor:pointer;color:var(--muted);font-size:1.4em"><i class="ti ti-x"></i></button>
       </div>
 
+      <!-- Tipo -->
+      <div style="margin-bottom:12px">
+        <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">TIPO</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(_pwTipoAten).map(([k,v])=>`<button type="button" onclick="_pwAtenTipo('${k}')" id="pw-aten-tipo-${k}" style="padding:5px 12px;border:1.5px solid rgba(255,255,255,.2);border-radius:20px;font-size:.78em;font-weight:700;cursor:pointer;background:transparent;color:rgba(239,243,248,.7)">${v}</button>`).join('')}</div>
+      </div>
+
       <!-- Programa + Medio -->
       <div style="margin-bottom:12px;position:relative">
-        <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">PROGRAMA</label>
+        <label id="pw-aten-prog-lbl" style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">PROGRAMA</label>
         <input id="pw-aten-programa" type="text" autocomplete="off" placeholder="Tocá para ver programas…" oninput="_pwAtenProgramaInput(this)" onfocus="_pwAtenProgramaFocus(this)" onblur="setTimeout(()=>{const s=document.getElementById('pw-aten-prog-suggest');if(s)s.style.display='none'},200)" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:.88em;box-sizing:border-box">
         <div id="pw-aten-prog-suggest" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:200;background:#0F1830;border:1px solid rgba(255,255,255,.16);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.5);max-height:160px;overflow-y:auto"></div>
       </div>
-      <div style="margin-bottom:12px">
+      <div id="pw-aten-conduce-box" style="display:none;margin-bottom:12px">
+        <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">CONDUCE</label>
+        <input id="pw-aten-conduce" type="text" placeholder="Nombre y apellido" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:.88em;box-sizing:border-box">
+      </div>
+      <div id="pw-aten-medio-box" style="margin-bottom:12px">
         <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">MEDIO</label>
         <input id="pw-aten-medio" type="text" placeholder="ej: Canal 10" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:.88em;box-sizing:border-box">
       </div>
@@ -52193,21 +52234,33 @@ function _pwEnsureAtenModal(){
         <div class="pw-qbox" onclick="document.getElementById('pw-aten-prot-q').focus()"><span id="pw-aten-prot-chips" class="pw-qchips"></span><input id="pw-aten-prot-q" class="pw-qsearch" type="text" autocomplete="off" placeholder="Sumá a una o más personas…" onfocus="_pwQShow('pw-aten-prot')" oninput="_pwQShow('pw-aten-prot')" onkeydown="_pwQKey(event,'pw-aten-prot')" onblur="_pwQBlur('pw-aten-prot')"></div><input id="pw-aten-prot" type="hidden">
         <div id="pw-aten-prot-sug" style="display:none;position:absolute;left:0;right:0;top:100%;z-index:200;background:#0F1830;border:1px solid rgba(255,255,255,.16);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.5);max-height:200px;overflow-y:auto"></div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr auto;gap:10px;margin-bottom:12px">
+      <div style="margin-bottom:12px">
+        <label id="pw-aten-fecha-lbl" style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">FECHA</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px"><button type="button" id="pw-aten-confecha" onclick="_pwAtenCoordSet(false)" style="padding:5px 12px;border:1.5px solid rgba(255,255,255,.2);border-radius:20px;font-size:.78em;font-weight:700;cursor:pointer;background:transparent;color:rgba(239,243,248,.7)">Con fecha</button><button type="button" id="pw-aten-coord" onclick="_pwAtenCoordSet(true)" style="padding:5px 12px;border:1.5px solid rgba(255,255,255,.2);border-radius:20px;font-size:.78em;font-weight:700;cursor:pointer;background:transparent;color:rgba(239,243,248,.7)">Sin fecha todavía</button></div>
+      </div>
+      <div id="pw-aten-fecha-row" style="display:grid;grid-template-columns:1fr auto;gap:10px;margin-bottom:12px">
         <div>
-          <label style="font-size:.75em;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:8px;margin-bottom:4px">FECHA <button type="button" id="pw-aten-coord" onclick="_pwAtenCoord()" style="padding:2px 10px;border:1.5px solid rgba(255,255,255,.2);border-radius:20px;font-size:.95em;font-weight:700;cursor:pointer;background:transparent;color:rgba(239,243,248,.7);text-transform:none;letter-spacing:0">Coordinando</button></label>
+          <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">DÍA</label>
           <div id="pw-aten-fecha-box" style="display:flex;align-items:center;gap:3px;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;box-sizing:border-box">
-            <input type="text" inputmode="numeric" maxlength="2" placeholder="DD" id="pw-aten-fecha-dd" oninput="_dateSegAdvance(this,2,'pw-aten-fecha-mm')" style="width:20px;text-align:center;font-size:.88em;border:none;outline:none;padding:0">
+            <input type="text" inputmode="numeric" maxlength="2" placeholder="DD" id="pw-aten-fecha-dd" oninput="_dateSegAdvance(this,2,'pw-aten-fecha-mm')" style="width:42px;text-align:center;font-size:.88em;border:none;outline:none;padding:0">
             <span style="font-size:.88em;color:var(--muted)">/</span>
-            <input type="text" inputmode="numeric" maxlength="2" placeholder="MM" id="pw-aten-fecha-mm" oninput="_dateSegAdvance(this,2,'pw-aten-fecha-yyyy')" style="width:20px;text-align:center;font-size:.88em;border:none;outline:none;padding:0">
+            <input type="text" inputmode="numeric" maxlength="2" placeholder="MM" id="pw-aten-fecha-mm" oninput="_dateSegAdvance(this,2,'pw-aten-fecha-yyyy')" style="width:42px;text-align:center;font-size:.88em;border:none;outline:none;padding:0">
             <span style="font-size:.88em;color:var(--muted)">/</span>
-            <input type="text" inputmode="numeric" maxlength="4" placeholder="AAAA" id="pw-aten-fecha-yyyy" oninput="_dateSegAdvance(this,4,null)" style="width:36px;text-align:center;font-size:.88em;border:none;outline:none;padding:0">
+            <input type="text" inputmode="numeric" maxlength="4" placeholder="AAAA" id="pw-aten-fecha-yyyy" oninput="_dateSegAdvance(this,4,null)" style="width:58px;text-align:center;font-size:.88em;border:none;outline:none;padding:0">
           </div>
         </div>
         <div>
           <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">HORA</label>
           <input id="pw-aten-hora" type="text" placeholder="HH:MM" style="width:70px;padding:9px 8px;border:1.5px solid var(--border);border-radius:10px;font-size:.88em;box-sizing:border-box">
         </div>
+      </div>
+      <div style="margin-bottom:12px">
+        <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">COORDINA</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${Object.entries(_pwCoordAten).map(([k,v])=>`<button type="button" onclick="_pwAtenCoordina('${k}')" id="pw-aten-coordina-${k}" style="padding:5px 12px;border:1.5px solid rgba(255,255,255,.2);border-radius:20px;font-size:.78em;font-weight:700;cursor:pointer;background:transparent;color:rgba(239,243,248,.7)">${v}</button>`).join('')}</div>
+      </div>
+      <div style="margin-bottom:12px">
+        <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">DURACIÓN</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">${_PW_DURACIONES.map(d=>`<button type="button" onclick="_pwAtenDur(${d})" id="pw-aten-dur-${d}" style="padding:5px 12px;border:1.5px solid rgba(255,255,255,.2);border-radius:20px;font-size:.78em;font-weight:700;cursor:pointer;background:transparent;color:rgba(239,243,248,.7)">${d} min</button>`).join('')}<input id="pw-aten-duracion" type="text" inputmode="numeric" maxlength="3" placeholder="Otra" oninput="_pwAtenDurPinta()" style="width:64px;padding:5px 10px;border:1.5px solid var(--border);border-radius:10px;font-size:.82em;box-sizing:border-box;text-align:center"></div>
       </div>
       <div style="margin-bottom:12px">
         <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">FORMATO</label>
@@ -52218,6 +52271,10 @@ function _pwEnsureAtenModal(){
       <div style="margin-bottom:12px">
         <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">NOTAS</label>
         <textarea id="pw-aten-notas" rows="3" placeholder="Temas tratados, observaciones…" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:.88em;box-sizing:border-box;resize:vertical;font-family:inherit"></textarea>
+      </div>
+      <div style="margin-bottom:12px">
+        <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">CUÁNDO SE PUBLICA</label>
+        <input id="pw-aten-publicacion" type="text" inputmode="numeric" maxlength="10" placeholder="DD/MM/AAAA (si ya lo sabés)" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:.88em;box-sizing:border-box">
       </div>
       <div style="margin-bottom:16px">
         <label style="font-size:.75em;font-weight:700;color:var(--muted);display:block;margin-bottom:4px">LINK (nota publicada)</label>
@@ -52253,14 +52310,31 @@ function _pwAtenFmt(f){
     btn.style.border=on?'1.5px solid var(--cel)':'1.5px solid rgba(255,255,255,.2)';
   });
 }
+let _pwAtenTipoVal='', _pwAtenCoordinaVal='';
+function _pwAtenPinta(id,on){
+  const b=document.getElementById(id); if(!b) return;
+  b.style.background=on?'var(--cel)':'transparent'; b.style.color=on?'#fff':'rgba(239,243,248,.7)'; b.style.border=on?'1.5px solid var(--cel)':'1.5px solid rgba(255,255,255,.2)';
+}
 function _pwAtenCoordSet(on){
   _pwAtenCoordVal=!!on;
-  const b=document.getElementById('pw-aten-coord');
-  if(b){ b.style.background=on?'var(--cel)':'transparent'; b.style.color=on?'#fff':'rgba(239,243,248,.7)'; b.style.border=on?'1.5px solid var(--cel)':'1.5px solid rgba(255,255,255,.2)'; }
-  ['pw-aten-fecha-dd','pw-aten-fecha-mm','pw-aten-fecha-yyyy','pw-aten-hora'].forEach(id=>{ const el=document.getElementById(id); if(!el) return; if(on) el.value=''; el.disabled=!!on; });
-  const box=document.getElementById('pw-aten-fecha-box'); if(box) box.style.opacity=on?'.4':'';
+  _pwAtenPinta('pw-aten-coord',!!on); _pwAtenPinta('pw-aten-confecha',!on);
+  const row=document.getElementById('pw-aten-fecha-row'); if(row) row.style.display=on?'none':'grid';
 }
-function _pwAtenCoord(){ _pwAtenCoordSet(!_pwAtenCoordVal); }
+function _pwAtenTipoSet(k){
+  _pwAtenTipoVal=k||'';
+  Object.keys(_pwTipoAten).forEach(x=>_pwAtenPinta('pw-aten-tipo-'+x,x===_pwAtenTipoVal));
+  const pod=_pwAtenTipoVal==='podcast';
+  document.getElementById('pw-aten-prog-lbl').textContent=pod?'PODCAST':'PROGRAMA';
+  document.getElementById('pw-aten-fecha-lbl').textContent=pod?'GRABACIÓN':'FECHA';
+  document.getElementById('pw-aten-conduce-box').style.display=pod?'block':'none';
+  // Si un podcast tiene medio cargado (ej. de una radio), el campo se sigue viendo
+  document.getElementById('pw-aten-medio-box').style.display=pod&&!document.getElementById('pw-aten-medio').value?'none':'block';
+}
+function _pwAtenTipo(k){ _pwAtenTipoSet(k); }
+function _pwAtenCoordinaSet(k){ _pwAtenCoordinaVal=k||''; Object.keys(_pwCoordAten).forEach(x=>_pwAtenPinta('pw-aten-coordina-'+x,x===_pwAtenCoordinaVal)); }
+function _pwAtenCoordina(k){ _pwAtenCoordinaSet(_pwAtenCoordinaVal===k?'':k); }
+function _pwAtenDurPinta(){ const v=document.getElementById('pw-aten-duracion').value.trim(); _PW_DURACIONES.forEach(d=>_pwAtenPinta('pw-aten-dur-'+d,String(d)===v)); }
+function _pwAtenDur(d){ const el=document.getElementById('pw-aten-duracion'); el.value=el.value.trim()===String(d)?'':d; _pwAtenDurPinta(); }
 function _pwAtenEst(k){
   _pwAtenEstVal=_pwAtenEstVal===k?'':k;
   Object.entries(_pwEstConfig).forEach(([ek,ev])=>{
@@ -52303,16 +52377,19 @@ function _pwAtenProgramaFocus(inp){ _pwAtenShowSug((inp.value||'').toLowerCase()
 function _pwAtenPickProg(prog,medio){
   const pi=document.getElementById('pw-aten-programa'); if(pi) pi.value=prog;
   const mi=document.getElementById('pw-aten-medio'); if(mi&&!mi.value) mi.value=medio;
+  // El que conduce sale de la base de Medios
+  const ci=document.getElementById('pw-aten-conduce'), md=_mediosGetAll().find(m=>m.programa===prog&&(m.medio||'')===medio);
+  if(ci&&!ci.value&&md&&Array.isArray(md.periodistas)) ci.value=md.periodistas.filter(x=>x&&x!=='luego').join(', ');
+  _pwAtenTipoSet(_pwAtenTipoVal);
 }
 function _pwAtenResetForm(){
   _pwAtenFmtVal=''; _pwAtenEstVal=''; _pwAtenDias=[]; _pwAtenFranjaVal=''; _pwAtenCoordSet(false);
-  ['pw-aten-programa','pw-aten-medio','pw-aten-notas','pw-aten-link','pw-aten-emailtxt','pw-aten-email'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  ['pw-aten-programa','pw-aten-medio','pw-aten-notas','pw-aten-link','pw-aten-emailtxt','pw-aten-email','pw-aten-conduce','pw-aten-duracion','pw-aten-publicacion'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   document.getElementById('pw-aten-fmtsol').value='';
   _pwQSet('pw-aten-prot',[]); { const _q=document.getElementById('pw-aten-prot-q'); if(_q) _q.value=''; }
-  const _hoy=_hoyLocal().split('-');
-  document.getElementById('pw-aten-fecha-yyyy').value=_hoy[0];
-  document.getElementById('pw-aten-fecha-mm').value=_hoy[1];
-  document.getElementById('pw-aten-fecha-dd').value=_hoy[2];
+  _pwAtenTipoSet(''); _pwAtenCoordinaSet(''); _pwAtenDurPinta();
+  // La fecha arranca vacía (Felipe, 23/12/2026): con «hoy» por defecto, un pedido sin fecha quedaba agendado para hoy
+  ['yyyy','mm','dd'].forEach(x=>{ document.getElementById('pw-aten-fecha-'+x).value=''; });
   document.getElementById('pw-aten-hora').value='';
   document.getElementById('pw-aten-realizada').checked=false;
   Object.keys(_pwFmtAten).forEach(k=>{ const btn=document.getElementById('pw-aten-fmt-'+k); if(!btn) return; btn.style.background='transparent'; btn.style.color='rgba(239,243,248,.7)'; btn.style.border='1.5px solid rgba(255,255,255,.2)'; });
@@ -52329,6 +52406,7 @@ function _pwAtenNueva(vwId){
   _pwAtenVwId=vwId; _pwAtenEditIdx=null;
   document.getElementById('pw-aten-title').textContent='Nueva atención';
   _pwAtenResetForm();
+  _pwAtenTipoSet('nota');
   document.getElementById('pw-aten-modal').style.display='flex';
 }
 function _pwAtenEdit(vwId,idx){
@@ -52352,6 +52430,10 @@ function _pwAtenEdit(vwId,idx){
   document.getElementById('pw-aten-emailtxt').value=a.emailTxt||'';
   document.getElementById('pw-aten-fmtsol').value=a.formatoSol||'';
   document.getElementById('pw-aten-realizada').checked=!!a.realizada;
+  document.getElementById('pw-aten-conduce').value=a.conduce||'';
+  document.getElementById('pw-aten-duracion').value=a.duracion||'';
+  document.getElementById('pw-aten-publicacion').value=a.publicacion?a.publicacion.split('-').reverse().join('/'):'';
+  _pwAtenTipoSet(a.tipoAten||''); _pwAtenCoordinaSet(a.coordina||''); _pwAtenDurPinta();
   if(a.coordinando) _pwAtenCoordSet(true);
   if(a.formato) _pwAtenFmt(a.formato);
   if(a.estado) _pwAtenEst(a.estado);
@@ -52370,6 +52452,7 @@ function _pwAtenGuardar(){
   const medio=(document.getElementById('pw-aten-medio').value||'').trim();
   const _fdd=document.getElementById('pw-aten-fecha-dd').value, _fmm=document.getElementById('pw-aten-fecha-mm').value, _fyy=document.getElementById('pw-aten-fecha-yyyy').value;
   const fecha=(!_pwAtenCoordVal&&_fdd.length===2&&_fmm.length===2&&_fyy.length===4)?`${_fyy}-${_fmm}-${_fdd}`:'';
+  if(!_pwAtenCoordVal&&!fecha&&(_fdd||_fmm||_fyy)){ alert('Completá la fecha (DD/MM/AAAA) o elegí «Sin fecha todavía»'); return; }
   const hora=document.getElementById('pw-aten-hora').value;
   const notas=document.getElementById('pw-aten-notas').value.trim();
   const link=document.getElementById('pw-aten-link').value.trim();
@@ -52377,17 +52460,22 @@ function _pwAtenGuardar(){
   const emailTxt=document.getElementById('pw-aten-emailtxt').value.trim();
   const formatoSol=document.getElementById('pw-aten-fmtsol').value;
   const realizada=document.getElementById('pw-aten-realizada').checked;
+  const _pubTxt=document.getElementById('pw-aten-publicacion').value.trim(), _pubM=_pubTxt.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if(_pubTxt&&!_pubM){ alert('La fecha de publicación va como DD/MM/AAAA'); return; }
+  const publicacion=_pubM?`${_pubM[3]}-${_pubM[2].padStart(2,'0')}-${_pubM[1].padStart(2,'0')}`:'';
   const entry={
     tipo:'atencion',
     protagonistaKey:protLabel, protagonistaLabel:protLabel,
     programa, medio, estado:_pwAtenEstVal,
     diaSolicitado:_pwAtenDias[0]||'', franja:_pwAtenFranjaVal, formatoSol,
     emailFrom, emailTxt,
-    fecha, hora, coordinando:_pwAtenCoordVal, formato:_pwAtenFmtVal, notas, link, realizada,
+    fecha, hora:_pwAtenCoordVal?'':hora, coordinando:_pwAtenCoordVal||(!fecha&&!realizada), formato:_pwAtenFmtVal, notas, link, realizada,
+    tipoAten:_pwAtenTipoVal, conduce:_pwAtenTipoVal==='podcast'?document.getElementById('pw-aten-conduce').value.trim():'',
+    coordina:_pwAtenCoordinaVal, duracion:parseInt(document.getElementById('pw-aten-duracion').value,10)||'', publicacion,
   };
   const list=_pwGetAll(); const vw=list.find(v=>v.id===_pwAtenVwId); if(!vw) return;
   if(!vw.solicitudes) vw.solicitudes=[];
-  if(_pwAtenEditIdx!=null) vw.solicitudes[_pwAtenEditIdx]=entry;
+  if(_pwAtenEditIdx!=null) vw.solicitudes[_pwAtenEditIdx]={...vw.solicitudes[_pwAtenEditIdx],...entry};
   else vw.solicitudes.push(entry);
   _pwSave(list);
   _pwAtenClose();
@@ -53474,8 +53562,8 @@ let _medEditIdx = null;
 // Estado en memoria del modal activo
 let _medState = { periodistas:[], productores:[], formatos:[], emisDias:[], periLuego:false, prodLuego:false, emisLuego:false };
 
-const _MED_FORMATOS = ['TV','Radio','Prensa escrita','Streaming','Mixto'];
-const _MED_FORMATO_COLORS = {TV:'#1D4ED8',Radio:'#0891B2','Prensa escrita':'#B45309',Streaming:'#0F766E',Mixto:'#6B7280'};
+const _MED_FORMATOS = ['TV','Radio','Prensa escrita','Streaming','Podcast','Mixto'];
+const _MED_FORMATO_COLORS = {TV:'#1D4ED8',Radio:'#0891B2','Prensa escrita':'#B45309',Streaming:'#0F766E',Podcast:'#BE185D',Mixto:'#6B7280'};
 
 // Extrae todos los nombres únicos de periodistas y productores de la DB
 function _medGetPersonas(){
@@ -53494,7 +53582,7 @@ function _medGetMediosKnown(){
 }
 
 // Tarjeta de un medio/programa (estilo nuevo): se usa en la lista y en el buscador
-const _MED_FMT_DARK={TV:'#8AD8FF',Radio:'#67E8F9','Prensa escrita':'#FB923C',Streaming:'#FCD34D',Mixto:'#94A3B8'};
+const _MED_FMT_DARK={TV:'#8AD8FF',Radio:'#67E8F9','Prensa escrita':'#FB923C',Streaming:'#FCD34D',Podcast:'#F9A8D4',Mixto:'#94A3B8'};
 window._medMore=function(btn){ const box=btn.closest('.md-chips'); const open=btn.dataset.open==='1'; box.querySelectorAll('.md-ch.x').forEach(c=>c.style.display=open?'none':''); btn.dataset.open=open?'0':'1'; btn.textContent=open?`+${btn.dataset.n}`:'menos'; };
 function _medPeopleHtml(label,val){
   if(Array.isArray(val)&&val.length){
