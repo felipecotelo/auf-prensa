@@ -11,6 +11,7 @@
 //  - Rumores marcados «sin confirmar» y desmentidos marcados «descartado» (por palabras clave: X no se lee desde el servidor).
 //  - Sin sitios de hinchas ni agregadores.
 // Cuándo: 8h, 13h y 19h (Montevideo); en Fecha FIFA (desde 10 días antes hasta el último día), cada 3 h de 8h a 23h.
+// Además, cada hora, los temas de la Selección (`TEMAS`: Selección, juveniles, AUF) con aviso al celu de lo importante (`importancia`).
 // Guarda en Supabase `srv_noticias` (la app no la baja con el resto de las claves: la lee por /api/noticias).
 // Si hay notas nuevas, un aviso al celular por ntfy (mismo tema que los avisos en vivo) con link a la pestaña.
 'use strict';
