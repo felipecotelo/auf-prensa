@@ -67,7 +67,7 @@ const RE_CTX_TEMA = /\b(urugua\w*|auf|charrua\w*|complejo celeste)\b/;
 
 // ¿Hay que llamarle la atención a Felipe? 2 = grave (avisa también de madrugada), 1 = importante, 0 = queda solo en la pestaña.
 const IMP = [
-  { n: 2, motivo: 'Lesión', hacer: 'Confirmar con el cuerpo médico antes de responder consultas', re: /\b(lesion\w*|desgarr\w*|rotura|ruptura|ligamento\w*|operad\w*|cirugia|quirofano|se pierde|injur\w*|fractura\w*)\b/, solo: ['jug', 'dt', 'sel'] },
+  { n: 2, motivo: 'Lesión', hacer: 'Confirmar con el cuerpo médico antes de responder consultas', re: /\b(lesion\w*|desgarr\w*|rotura|ruptura|ligamento\w*|operad\w*|cirugia|quirofano|se pierde|injur\w*|fractura\w*)\b/, no: /\b(ano de|balance|recuerd\w*|recordo|lament\w*|repaso|supero|superacion|historia|volvio|vuelve|regreso|recuperad\w*|alta medica)\b/, solo: ['jug', 'dt', 'sel'] },
   { n: 2, motivo: 'Polémica', hacer: 'Tenerlo a mano por si llaman de la prensa', re: /\b(polemic\w*|escandal\w*|denunci\w*|investigac\w*|racis\w*|violencia|pelea|agresion|detenid\w*|doping|indisciplina|repudio|insult\w*|apunto contra|disparo contra|critic\w*|apuntó)\b/ },
   { n: 1, motivo: 'Fecha, sede o rival', hacer: 'Revisar la app y el Calendar «Selección | Planificación»', re: /\b(cambio de fecha|cambia de fecha|nueva fecha|fechas? alternativ\w*|fechas? tentativ\w*|reprogram\w*|posterg\w*|suspend\w*|cambio de sede|cambia de sede|nueva sede|se mudara|confirm\w* rival|rival confirmado|nuevo rival|choca|superpon\w*|coincid\w*|reactivar\w*)\b/, solo: ['dt', 'sel'] },
   { n: 1, motivo: 'Convocatoria', hacer: 'Chequearla contra la lista de la app', re: /\b(convoca\w*|nomina|preseleccion\w*|lista de (convocados|reservados|jugadores))\b/, solo: ['dt', 'sel'] },
@@ -86,13 +86,17 @@ function fechasEn(texto, ahora) {
   }
   return [...out];
 }
+const CTX_SEL = /\b(seleccion|celeste|forlan|eliminatorias|convocatoria|auf)\b/;
 function importancia(item) {
   if (item.rumor) return null;                       // los rumores no avisan (quedan «sin confirmar» en la pestaña)
   const t = norm(item.titulo + ' ' + item.desc);
   for (const r of IMP) {
     if (r.solo && !r.solo.includes(item.rol)) continue;
-    if (!r.re.test(t) || (r.ctx && !r.ctx.test(t))) continue;
-    return { n: r.n, motivo: r.motivo, hacer: r.hacer };
+    if (!r.re.test(t) || (r.ctx && !r.ctx.test(t)) || (r.no && r.no.test(t))) continue;
+    // De un convocado en su club solo avisa una lesión; lo demás, solo si la nota habla de la Selección
+    if (item.rol === 'jug' && r.motivo !== 'Lesión' && !CTX_SEL.test(t)) continue;
+    // Una lesión en el club no despierta a nadie de madrugada: sale a la mañana (grave solo si toca a la Selección)
+    return { n: r.motivo === 'Lesión' && item.rol === 'jug' && !CTX_SEL.test(t) ? 1 : r.n, motivo: r.motivo, hacer: r.hacer };
   }
   return null;
 }
