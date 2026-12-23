@@ -11553,6 +11553,11 @@ function _recAtencionesDerivados(){
           const idP=`aten-link|${vw.id}|${i}`, mnP=manual[idP]||{}, okP=!!a.link||!!mnP.hecho;
           out.push({id:idP,titulo:`Agregar el link del podcast: ${a.programa||'Podcast'}`,detalle:`Se publica el ${_covDia(P)}${a.protagonistaLabel?' · '+a.protagonistaLabel:''}`,vence:P,hora:'18:00',etiqueta:'Prensa',hecho:okP,hechoEn:okP?(mnP.hechoEn||new Date().toISOString()):null});
         }
+        // Sin fecha a los 7 días de cargada: preguntar (Felipe, 23/12/2026). Se va al poner fecha, realizarla o descartarla.
+        if(a.coordinando&&!a.fecha&&!a.realizada&&/^\d{4}-\d{2}-\d{2}$/.test(a.cargada||'')&&['','recibida','en_revision','aprobada','agendada','reagendada'].includes(a.estado||'')){
+          const V=_recSumarDias(a.cargada,7), idF=`aten-fecha|${vw.id}|${i}`, mnF=manual[idF]||{}, conQ=a.protagonistaLabel||'';
+          if(V<=_recSumarDias(TODAY,7)&&(!mnF.hecho||V>=_recSumarDias(TODAY,-3))) out.push({id:idF,titulo:`Preguntar si ya hay fecha: ${a.programa||a.medio||'atención'}${conQ?' con '+conQ:''}`,detalle:`Sin fecha desde el ${_covDia(a.cargada)}${a.conduce?' · conduce '+a.conduce:''}${a.coordina==='directo'?' · coordinan directo':''}`,vence:V,hora:'10:00',etiqueta:'Prensa',hecho:!!mnF.hecho,hechoEn:mnF.hecho?(mnF.hechoEn||new Date().toISOString()):null});
+        }
         const est=a.estado||''; if(!['aprobada','agendada','reagendada','realizada'].includes(est)) return;
         const D=String(a.fecha||a.diaAsignado||a.recibido||'').slice(0,10); if(!/^\d{4}-\d{2}-\d{2}$/.test(D)) return;
         if(D<_recSumarDias(TODAY,-3)||D>_recSumarDias(TODAY,7)) return;
@@ -12851,7 +12856,7 @@ window._recNoAplica=function(id){
 window._recHecho=function(id){
   const _mc=String(id).match(/^cov(pub|link)\|([a-z0-9]+)\|(\d{4}-\d{2}-\d{2})$/);
   if(_mc){ window._covSetDesdeRec(_mc[1],_mc[2],_mc[3]); const n=document.getElementById('rec-noti'); if(n) n.remove(); if(typeof renderInicio==='function') renderInicio(); return; }
-  if(/^(alin|alipub|alitw|ficha|infdis|pub|sem|bebes|tv[1-6]|tw[46]?|gol[123]|aten-pre|aten-link|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|cumfoto|presx|aftp|aftc|mdm|hito|cobf|cobav|fotpub|fotlink|vidpub)\|/.test(String(id))){
+  if(/^(alin|alipub|alitw|ficha|infdis|pub|sem|bebes|tv[1-6]|tw[46]?|gol[123]|aten-pre|aten-link|aten-fecha|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|cumfoto|presx|aftp|aftc|mdm|hito|cobf|cobav|fotpub|fotlink|vidpub)\|/.test(String(id))){
     const man=stor.get('auf4_rec_manual',{}), cur=man[id]||{};
     const keep=Array.isArray(cur.cats)?{cats:cur.cats}:{}; // «qué categorías entrenan» se conserva al tildar/destildar
     // Goles juntados (resgol|…|xN): si figura hecho porque se tildaron los goles sueltos, destildarlo lo marca `no`.
@@ -52475,6 +52480,9 @@ function _pwAtenGuardar(){
   };
   const list=_pwGetAll(); const vw=list.find(v=>v.id===_pwAtenVwId); if(!vw) return;
   if(!vw.solicitudes) vw.solicitudes=[];
+  // Día en que quedó sin fecha: de ahí sale el aviso a los 7 días
+  const _previa=_pwAtenEditIdx!=null?vw.solicitudes[_pwAtenEditIdx]:null;
+  entry.cargada=entry.coordinando?((_previa&&_previa.coordinando&&_previa.cargada)||_hoyLocal()):((_previa&&_previa.cargada)||'');
   if(_pwAtenEditIdx!=null) vw.solicitudes[_pwAtenEditIdx]={...vw.solicitudes[_pwAtenEditIdx],...entry};
   else vw.solicitudes.push(entry);
   _pwSave(list);
