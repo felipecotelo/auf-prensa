@@ -11553,6 +11553,11 @@ function _recAtencionesDerivados(){
           const idP=`aten-link|${vw.id}|${i}`, mnP=manual[idP]||{}, okP=!!a.link||!!mnP.hecho;
           out.push({id:idP,titulo:`Agregar el link del podcast: ${a.programa||'Podcast'}`,detalle:`Se publica el ${_covDia(P)}${a.protagonistaLabel?' · '+a.protagonistaLabel:''}`,vence:P,hora:'18:00',etiqueta:'Prensa',hecho:okP,hechoEn:okP?(mnP.hechoEn||new Date().toISOString()):null});
         }
+        // Se publica más adelante pero sin día firme: `seguir` = día en que hay que volver a preguntar (Felipe, 23/12/2026). Se va con la fecha de publicación o el link.
+        if(/^\d{4}-\d{2}-\d{2}$/.test(a.seguir||'')&&!a.link&&!a.publicacion&&!['rechazada','descartada','no_realizada'].includes(a.estado||'')){
+          const idS=`aten-seguir|${vw.id}|${i}`, mnS=manual[idS]||{}, conS=a.protagonistaLabel||'';
+          if(a.seguir<=_recSumarDias(TODAY,7)&&(!mnS.hecho||a.seguir>=_recSumarDias(TODAY,-3))) out.push({id:idS,titulo:`Preguntar cuándo se publica y pedir el link: ${a.programa||a.medio||'atención'}`,detalle:`${a.conduce?'A '+a.conduce:''}${a.conduce&&conS?' · ':''}${conS?'nota con '+conS:''}`,vence:a.seguir,hora:'10:00',etiqueta:'Prensa',hecho:!!mnS.hecho,hechoEn:mnS.hecho?(mnS.hechoEn||new Date().toISOString()):null});
+        }
         // Sin fecha a los 7 días de cargada: preguntar (Felipe, 23/12/2026). Se va al poner fecha, realizarla o descartarla.
         if(a.coordinando&&!a.fecha&&!a.realizada&&/^\d{4}-\d{2}-\d{2}$/.test(a.cargada||'')&&['','recibida','en_revision','aprobada','agendada','reagendada'].includes(a.estado||'')){
           const V=_recSumarDias(a.cargada,7), idF=`aten-fecha|${vw.id}|${i}`, mnF=manual[idF]||{}, conQ=a.protagonistaLabel||'';
@@ -11564,7 +11569,7 @@ function _recAtencionesDerivados(){
         const hm=String(a.hora||a.horaAsignada||'').match(/(\d{1,2}):(\d{2})/), base=hm?parseInt(hm[1],10)*60+parseInt(hm[2],10):null;
         const quien=a.protagonistaLabel||a.quien||((vw.personLabel&&!/,/.test(vw.personLabel))?vw.personLabel:''), prog=(a.programa||'Atención')+(a.medio?' ('+a.medio+')':'');
         const det=`${_covDia(D)}${hm?' · '+_hFmt(hm[1].padStart(2,'0')+':'+hm[2]):' · hora por confirmar'}${quien?' · '+quien:''}`;
-        if(est!=='realizada'){
+        if(est!=='realizada'&&a.coordina!=='directo'){ // si coordinan directo con el protagonista, Prensa no tiene nada que hacer ese día
           const id=`aten-pre|${vw.id}|${i}`, mn=manual[id]||{};
           out.push({id,titulo:`Atención de prensa: ${prog}${quien?' con '+quien:''}`,detalle:det,vence:D,hora:base!=null?hhmm(Math.max(6*60,base-150)):'09:00',etiqueta:'Prensa',hecho:!!mn.hecho,hechoEn:mn.hecho?(mn.hechoEn||new Date().toISOString()):null});
         }
@@ -12856,7 +12861,7 @@ window._recNoAplica=function(id){
 window._recHecho=function(id){
   const _mc=String(id).match(/^cov(pub|link)\|([a-z0-9]+)\|(\d{4}-\d{2}-\d{2})$/);
   if(_mc){ window._covSetDesdeRec(_mc[1],_mc[2],_mc[3]); const n=document.getElementById('rec-noti'); if(n) n.remove(); if(typeof renderInicio==='function') renderInicio(); return; }
-  if(/^(alin|alipub|alitw|ficha|infdis|pub|sem|bebes|tv[1-6]|tw[46]?|gol[123]|aten-pre|aten-link|aten-fecha|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|cumfoto|presx|aftp|aftc|mdm|hito|cobf|cobav|fotpub|fotlink|vidpub)\|/.test(String(id))){
+  if(/^(alin|alipub|alitw|ficha|infdis|pub|sem|bebes|tv[1-6]|tw[46]?|gol[123]|aten-pre|aten-link|aten-fecha|aten-seguir|md1-sel|md1-pedir|md1-pub|md1-tw|ali-sel|ali-dis|ali-pub|ali-tw|fifachk|resgol|convj|convs|convp|escr|cubl|fotl|reell|reelg|chkc|fjuv|cumfoto|presx|aftp|aftc|mdm|hito|cobf|cobav|fotpub|fotlink|vidpub)\|/.test(String(id))){
     const man=stor.get('auf4_rec_manual',{}), cur=man[id]||{};
     const keep=Array.isArray(cur.cats)?{cats:cur.cats}:{}; // «qué categorías entrenan» se conserva al tildar/destildar
     // Goles juntados (resgol|…|xN): si figura hecho porque se tildaron los goles sueltos, destildarlo lo marca `no`.
