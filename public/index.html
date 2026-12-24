@@ -8088,9 +8088,51 @@ function _syncConflictResolved(key){
 // Dispositivo nuevo (24/12/2026): hasta terminar la primera bajada, lo local son valores por defecto y recálculos sobre datos vacíos.
 // Subirlos chocaba con el servidor y sacaba el cartel rojo «No se guardó» al abrir. No se suben: la bajada los reemplaza enseguida.
 let _primeraBajada=(()=>{ try{ return !localStorage.getItem('_bc_pull_full'); }catch(_){ return false; } })();
+// Dispositivo atrasado (24/12/2026): los ajustes que corren al abrir, antes de la bajada, trabajan sobre la copia vieja; subirlos chocaba con lo
+// que otro dispositivo había cargado en el medio («esta pestaña 618, servidor 619»). Esperan a la bajada y ahí se aplican sobre lo que hay en el
+// servidor: solo lo que el ajuste cambió, y nunca encima de algo que el servidor cambió. Lo que Felipe toca durante la bajada no espera: sigue como siempre.
+let _arrancando=true; const _enEspera=new Map(), _tomadasDelServidor=new Set();
+function _esperaBajada(key,value,opts){
+  if(!_arrancando) return false;
+  let base=null; try{ base=localStorage.getItem(key); }catch(_){} // stor.set avisa antes de guardar: acá todavía está lo anterior
+  const e=_enEspera.get(key);
+  _enEspera.set(key,{base:e?e.base:base, mio:JSON.stringify(value), opts:opts||(e&&e.opts)||{}});
+  return true;
+}
+// base = lo que había al abrir, mio = con el ajuste, srv = lo que bajó. Devuelve qué tiene que quedar.
+function _mezclarAjuste(base,mio,srv,achica){
+  const J=JSON.stringify, plano=x=>!!x&&typeof x==='object'&&!Array.isArray(x), conId=x=>Array.isArray(x)&&x.every(i=>i&&typeof i==='object'&&'id' in i);
+  if(base!=null&&J(base)===J(srv)) return mio; // nadie tocó nada en el medio
+  if(plano(mio)&&plano(srv)){
+    const b=plano(base)?base:{}, out={...srv};
+    Object.keys(mio).forEach(k=>{ if(J(mio[k])!==J(b[k])&&J(srv[k])===J(b[k])) out[k]=mio[k]; });
+    if(achica) Object.keys(b).forEach(k=>{ if(!(k in mio)&&J(srv[k])===J(b[k])) delete out[k]; });
+    return out;
+  }
+  if(conId(mio)&&conId(srv)){
+    const b=new Map((conId(base)?base:[]).map(i=>[i.id,J(i)])), m=new Map(mio.map(i=>[i.id,i])), en=new Set(srv.map(i=>i.id));
+    return srv.map(i=>{ const x=m.get(i.id); return x&&J(x)!==b.get(i.id)&&J(i)===b.get(i.id)?x:i; }).concat(mio.filter(i=>!en.has(i.id)&&!b.has(i.id)));
+  }
+  return srv;
+}
+function _subirEnEspera(){
+  _arrancando=false;
+  const lista=[..._enEspera]; _enEspera.clear();
+  if(_primeraBajada) return;
+  lista.forEach(([k,e])=>{
+    try{
+      const ahora=JSON.parse(localStorage.getItem(k)), mio=JSON.parse(e.mio);
+      if(!_tomadasDelServidor.has(k)){ cloudPushDebounced(k,ahora==null?mio:ahora,e.opts); return; }
+      const v=_mezclarAjuste(e.base==null?null:JSON.parse(e.base),mio,ahora,e.opts.allowShrink);
+      if(JSON.stringify(v)===JSON.stringify(ahora)) return; // ya está igual en el servidor
+      localStorage.setItem(k,JSON.stringify(v)); cloudPushDebounced(k,v,e.opts);
+    }catch(err){ console.warn('ajuste al abrir sin subir: '+k,err&&err.message); }
+  });
+}
+setTimeout(()=>{ if(_arrancando) _subirEnEspera(); },15000); // si la app no llegó a la bajada, no dejar nada sin subir
 async function cloudPush(key,value,opts){
   opts=opts||{};
-  if(_SKIP_SYNC.has(key)||_primeraBajada)return;
+  if(_SKIP_SYNC.has(key)||_primeraBajada||_esperaBajada(key,value,opts))return;
   _recentlyPushed[key]=Date.now();
   try{
     _setSyncStatus('syncing');
@@ -8209,7 +8251,7 @@ async function cloudPush(key,value,opts){
 // siempre compara contra el estado real más nuevo del servidor.
 const _cloudPushChain={};
 function cloudPushDebounced(key,value,opts){
-  if(_SKIP_SYNC.has(key)||_primeraBajada)return; // se mira acá y no al vencer el timer: para entonces ya bajó todo y se subiría el valor viejo
+  if(_SKIP_SYNC.has(key)||_primeraBajada||_esperaBajada(key,value,opts))return; // se mira acá y no al vencer el timer: para entonces ya bajó todo y se subiría el valor viejo
   clearTimeout(_syncDebounceTimers[key]);
   _syncDebounceTimers[key]=setTimeout(()=>{
     _cloudPushChain[key]=(_cloudPushChain[key]||Promise.resolve())
@@ -8287,6 +8329,7 @@ function _safeLocalOverwrite(key,newValueStr){
 const _PULL_MARCA='_bc_pull_marca', _PULL_FULL='_bc_pull_full', _PUSH_ERR='_bc_push_error', _PULL_LIMPIO='_bc_pull_limpio';
 function _marcarPushError(){ try{ localStorage.setItem(_PUSH_ERR,'1'); }catch(_){} }
 async function cloudPull(){
+  _arrancando=false;
   try{
     _setSyncStatus('syncing');
     let desde=null;
@@ -8325,6 +8368,7 @@ async function cloudPull(){
               }
             }
             if(_ok){
+              _tomadasDelServidor.add(row.key);
               const parsed=JSON.parse(row.value);
               if(Array.isArray(parsed)) _snapshotArray(row.key,parsed);
               else if(parsed && typeof parsed==='object') _snapshotObject(row.key,parsed);
@@ -8350,7 +8394,7 @@ async function cloudPull(){
     _setSyncStatus('ok');
     return true;
   }catch(e){_setSyncStatus('error');console.warn('cloudPull error',e);return false;}
-  finally{ _primeraBajada=false; }
+  finally{ _subirEnEspera(); _primeraBajada=false; }
 }
 // ──────────────────────────────────────────────────────────────────────────────
 

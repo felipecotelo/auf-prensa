@@ -156,15 +156,20 @@ function mirar() {
 /** Recorre la app. `solo`: nombres de los pasos a repetir (sin eso, todos). */
 async function probar(browser, version, filas, carpeta, solo) {
   const fallas = [], capturas = [], html = version.html;
-  await Promise.all([['compu', 1440, 900, 1], ['compu', 1440, 900, 2], ['celu', 390, 844, 1], ['nuevo', 390, 844, 1]].map(async ([vista, ancho, alto, parte]) => {
+  await Promise.all([['compu', 1440, 900, 1], ['compu', 1440, 900, 2], ['celu', 390, 844, 1], ['nuevo', 390, 844, 1], ['atrasado', 1440, 900, 1]].map(async ([vista, ancho, alto, parte]) => {
     const ctx = await browser.newContext({ viewport: { width: ancho, height: alto }, isMobile: ancho < 600, hasTouch: ancho < 600, locale: 'es-UY', timezoneId: 'America/Montevideo', serviceWorkers: 'block' });
     const rotas = new Set(), errores = new Set(), problemas = []; let n = 0;
     await ctx.routeWebSocket(/.*/, () => {});
     await ctx.route('**/*', r => atender(r, version, filas, rotas).catch(e => { if (e instanceof NoSePudo) problemas.push(e); return r.abort().catch(() => {}); }));
     // Como el dispositivo de Felipe: datos ya bajados y migración de estadísticas ya hecha.
+    // La vista «atrasado» es ese mismo dispositivo cuando otro cargó un club en el medio: tampoco puede salir el cartel rojo.
     // La vista «nuevo» es el caso contrario: un celu que abre la app por primera vez, sin nada guardado.
     const mig = (html.match(/stor\.get\(_statsMigV,''\)!=='(\w+)'/) || [])[1];
     const previos = filas.filter(f => !/^auf4_(lastTab|viewstate)$/.test(f.key)).map(f => [f.key, f.value]).concat(mig ? [['auf4_statsmigv', JSON.stringify(mig)]] : []).concat([['_bc_pull_full', String(Date.now())]]);
+    if (vista === 'atrasado') {
+      const c = previos.find(x => x[0] === 'auf4_juv_club'), o = c ? JSON.parse(c[1]) : {};
+      delete o[Object.keys(o).pop()]; if (c) c[1] = JSON.stringify(o);
+    }
     if (vista !== 'nuevo') await ctx.addInitScript(ps => { if (!localStorage.length) ps.forEach(([k, v]) => localStorage.setItem(k, v)); }, previos);
     const page = await ctx.newPage();
     page.on('pageerror', e => errores.add(String(e.message || e).split('\n')[0].slice(0, 200)));
