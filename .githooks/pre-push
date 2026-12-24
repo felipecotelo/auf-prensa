@@ -1,4 +1,27 @@
 #!/bin/sh
 # Corre solo antes de cada push (lo activa `git config core.hooksPath .githooks`,
 # que el SessionStart de .claude/settings.json deja puesto en cada sesión).
-exec python3 "$(git rev-parse --show-toplevel)/scripts/chequeo-push.py"
+RAIZ="$(git rev-parse --show-toplevel)"
+REFS="$(cat)"
+printf '%s\n' "$REFS" | python3 "$RAIZ/scripts/chequeo-push.py" || exit 1
+
+# Si se publica (main) un cambio en la app, se abre de verdad y se recorre (scripts/verify.js, ~1 minuto).
+CERO=0000000000000000000000000000000000000000
+printf '%s\n' "$REFS" | while read -r _ PUNTA DESTINO BASE; do
+  [ "$DESTINO" = refs/heads/main ] || continue
+  [ "$PUNTA" = "$CERO" ] && continue
+  git cat-file -e "$BASE^{commit}" 2>/dev/null || BASE="$(git merge-base "$PUNTA" origin/main)"
+  CAMBIOS="$(git diff --name-only "$BASE" "$PUNTA" -- public/index.html; git diff --name-only --diff-filter=D "$BASE" "$PUNTA" -- public)"
+  [ -n "$CAMBIOS" ] || continue
+  if ! command -v node >/dev/null 2>&1; then
+    echo "AVISO: la app NO se probó abriéndola (esta máquina no tiene Node). Mirala en el navegador antes de dar por bueno el cambio."
+    continue
+  fi
+  echo "Probando la app en compu y celu (~1 minuto)…"
+  node "$RAIZ/scripts/verify.js" --punta "$PUNTA" --contra "$BASE" </dev/null
+  case $? in
+    0) ;;
+    1) echo "No se publicó nada. Corregilo y volvé a pushear. (No saltear con --no-verify.)"; exit 1 ;;
+    *) echo "AVISO: la app NO se probó abriéndola. Mirala en el navegador antes de dar por bueno el cambio." ;;
+  esac
+done
