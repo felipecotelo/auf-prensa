@@ -156,16 +156,16 @@ function mirar() {
 /** Recorre la app. `solo`: nombres de los pasos a repetir (sin eso, todos). */
 async function probar(browser, version, filas, carpeta, solo) {
   const fallas = [], capturas = [], html = version.html;
-  await Promise.all([['compu', 1440, 900, 1], ['compu', 1440, 900, 2], ['celu', 390, 844, 1]].map(async ([vista, ancho, alto, parte]) => {
-    const ctx = await browser.newContext({ viewport: { width: ancho, height: alto }, isMobile: vista === 'celu', hasTouch: vista === 'celu', locale: 'es-UY', timezoneId: 'America/Montevideo', serviceWorkers: 'block' });
+  await Promise.all([['compu', 1440, 900, 1], ['compu', 1440, 900, 2], ['celu', 390, 844, 1], ['nuevo', 390, 844, 1]].map(async ([vista, ancho, alto, parte]) => {
+    const ctx = await browser.newContext({ viewport: { width: ancho, height: alto }, isMobile: ancho < 600, hasTouch: ancho < 600, locale: 'es-UY', timezoneId: 'America/Montevideo', serviceWorkers: 'block' });
     const rotas = new Set(), errores = new Set(), problemas = []; let n = 0;
     await ctx.routeWebSocket(/.*/, () => {});
     await ctx.route('**/*', r => atender(r, version, filas, rotas).catch(e => { if (e instanceof NoSePudo) problemas.push(e); return r.abort().catch(() => {}); }));
     // Como el dispositivo de Felipe: datos ya bajados y migración de estadísticas ya hecha.
-    // (En un dispositivo nuevo esa migración corre una vez y saca el cartel rojo de cardtrack/yellow.)
+    // La vista «nuevo» es el caso contrario: un celu que abre la app por primera vez, sin nada guardado.
     const mig = (html.match(/stor\.get\(_statsMigV,''\)!=='(\w+)'/) || [])[1];
-    const previos = filas.filter(f => !/^auf4_(lastTab|viewstate)$/.test(f.key)).map(f => [f.key, f.value]).concat(mig ? [['auf4_statsmigv', JSON.stringify(mig)]] : []);
-    await ctx.addInitScript(ps => { if (!localStorage.length) ps.forEach(([k, v]) => localStorage.setItem(k, v)); }, previos);
+    const previos = filas.filter(f => !/^auf4_(lastTab|viewstate)$/.test(f.key)).map(f => [f.key, f.value]).concat(mig ? [['auf4_statsmigv', JSON.stringify(mig)]] : []).concat([['_bc_pull_full', String(Date.now())]]);
+    if (vista !== 'nuevo') await ctx.addInitScript(ps => { if (!localStorage.length) ps.forEach(([k, v]) => localStorage.setItem(k, v)); }, previos);
     const page = await ctx.newPage();
     page.on('pageerror', e => errores.add(String(e.message || e).split('\n')[0].slice(0, 200)));
     if (process.env.VERIFY_DEBUG) page.on('console', m => console.log(vista, m.type(), m.text().slice(0, 200)));
@@ -218,8 +218,16 @@ async function probar(browser, version, filas, carpeta, solo) {
       for (const [id, n] of t.sueltas) await paso(n, () => page.evaluate(s => showTab(s), id));
       await paso('Ficha de la Mayor', () => page.evaluate(() => { showTab('jugadores'); showJugador('Federico Valverde'); }), 700);
       }
-    } else {
+    } else if (vista === 'celu') {
       for (const [id, n] of [['buscar', 'Buscar'], ['stats', 'Stats'], ['noticias', 'Noticias']]) await paso(n, () => page.evaluate(s => _mobSimpleGo(s), id));
+      // El ranking y la ficha tienen que decir lo mismo (Valverde salía con 76 y 78, 24/12/2026)
+      if (!solo || solo.has('celu · Stats')) (await page.evaluate(() => {
+        _mobSimpleGo('stats');
+        return [...document.querySelectorAll('#mob-stats-body [onclick^="showJugador("]')].map(e => {
+          const nom = e.getAttribute('onclick').match(/showJugador\('(.*)'\)/)[1].replace(/\\'/g, "'"), pj = +(e.innerText.match(/(\d+) PJ/) || [])[1], t = JUGADORES[nom]?.total;
+          return t && t.pj != null && t.pj !== pj ? nom + ' tiene ' + pj + ' PJ y su ficha ' + t.pj : '';
+        }).filter(Boolean).slice(0, 5);
+      })).forEach(x => fallas.push('celu · Stats: ' + x));
       const cats = await page.evaluate(() => Object.entries(JUVENILES).map(([k, d]) => [k, d.label]));
       for (const [k, n] of cats) await paso('Plantel ' + n, () => page.evaluate(c => { _mobSimpleGo('buscar'); _mobBuscarRoster(c); }, k));
       await paso('Ficha de la Mayor', () => page.evaluate(() => showJugador('Federico Valverde')), 700);

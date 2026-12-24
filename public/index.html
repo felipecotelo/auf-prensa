@@ -8085,9 +8085,12 @@ function _syncConflictAlert(key, localLen, serverLen){
 function _syncConflictResolved(key){
   if(_conflictKeys.has(key)){ _conflictKeys.delete(key); _renderConflictBanner(); }
 }
+// Dispositivo nuevo (24/12/2026): hasta terminar la primera bajada, lo local son valores por defecto y recálculos sobre datos vacíos.
+// Subirlos chocaba con el servidor y sacaba el cartel rojo «No se guardó» al abrir. No se suben: la bajada los reemplaza enseguida.
+let _primeraBajada=(()=>{ try{ return !localStorage.getItem('_bc_pull_full'); }catch(_){ return false; } })();
 async function cloudPush(key,value,opts){
   opts=opts||{};
-  if(_SKIP_SYNC.has(key))return;
+  if(_SKIP_SYNC.has(key)||_primeraBajada)return;
   _recentlyPushed[key]=Date.now();
   try{
     _setSyncStatus('syncing');
@@ -8206,7 +8209,7 @@ async function cloudPush(key,value,opts){
 // siempre compara contra el estado real más nuevo del servidor.
 const _cloudPushChain={};
 function cloudPushDebounced(key,value,opts){
-  if(_SKIP_SYNC.has(key))return;
+  if(_SKIP_SYNC.has(key)||_primeraBajada)return; // se mira acá y no al vencer el timer: para entonces ya bajó todo y se subiría el valor viejo
   clearTimeout(_syncDebounceTimers[key]);
   _syncDebounceTimers[key]=setTimeout(()=>{
     _cloudPushChain[key]=(_cloudPushChain[key]||Promise.resolve())
@@ -8347,6 +8350,7 @@ async function cloudPull(){
     _setSyncStatus('ok');
     return true;
   }catch(e){_setSyncStatus('error');console.warn('cloudPull error',e);return false;}
+  finally{ _primeraBajada=false; }
 }
 // ──────────────────────────────────────────────────────────────────────────────
 
@@ -28419,7 +28423,7 @@ const JUGADORES={
   'Néstor Goncalves':        {auf:'nestor-goncalves',       pos:'MED',retirado:true,nac:'1936-04-27',total:{pj:50,g:0}},
   'Jorge Goncalves':         {auf:'jorge-goncalves',        pos:'DEF',retirado:true,nac:'1967-03-02',total:{pj:9,g:0}},
   'Víctor Espárrago':        {auf:'victor-esparrago',       pos:'MED',retirado:true,nac:'1944-10-06',total:{pj:41,g:1}},
-  'Luis Ubiña':             {auf:'luis-ubina',             pos:'DEF',retirado:true,nac:'1940-06-07',foto:'./fotos/luis-ubina.jpg',total:{pj:33,g:1}},
+  'Luis Ubiña':             {auf:'luis-ubina',             pos:'DEF',retirado:true,nac:'1940-06-07',foto:_AUF_FOTO+'luis_ubina_.jpg',total:{pj:33,g:1}},
   'Alejandro Lembo':         {auf:'alejandro-lembo',        pos:'DEF',retirado:true,nac:'1978-02-15',tmId:15722,total:{pj:38,g:2}},
   'Rodrigo Lemos':           {auf:'rodrigo-lemos',          pos:'MED',retirado:true,total:{pj:8,g:1},   fechaNac:'1973-10-03'},
   'Yubert Lemos':            {auf:'yubert-lemos',           pos:'MED',retirado:true,total:{pj:1,g:0},   fechaNac:'1962-06-12'},
@@ -44005,17 +44009,17 @@ window._toggleJuvGlobal = function(){
 };
 window._toggleJuvStats = function(){
   _juvGlobalStats = !_juvGlobalStats;
-  if(_juvGlobalStats){ _juvGlobalCT=false; _juvGlobalCal=false; }
+  if(_juvGlobalStats){ _juvGlobalPlayers=false; _juvGlobalCT=false; _juvGlobalCal=false; }
   window.renderJuveniles();
 };
 window._toggleJuvCT = function(){
   _juvGlobalCT = !_juvGlobalCT;
-  if(_juvGlobalCT){ _juvGlobalStats=false; _juvGlobalCal=false; _jgPreset(); }
+  if(_juvGlobalCT){ _juvGlobalPlayers=false; _juvGlobalStats=false; _juvGlobalCal=false; _jgPreset(); }
   window.renderJuveniles();
 };
 window._toggleJuvCal = function(){
   _juvGlobalCal = !_juvGlobalCal;
-  if(_juvGlobalCal){ _juvGlobalStats=false; _juvGlobalCT=false; }
+  if(_juvGlobalCal){ _juvGlobalPlayers=false; _juvGlobalStats=false; _juvGlobalCT=false; }
   window.renderJuveniles();
 };
 function _syncJuvNavButtons(){
@@ -55467,7 +55471,9 @@ let _mobStatsTab='mayor', _mobStatsSort='caps';
 function _mobStatsSetTab(t){ _mobStatsTab=t; _mobStatsRender(); }
 function _mobStatsSetSort(s){ _mobStatsSort=s; _mobStatsRender(); }
 function _mobStatsMayorHTML(sort){
-  const rows=[...PLAYERS].map(p=>({p,s:effectiveStats(p)})).filter(r=>r.s.caps>0)
+  // La ficha manda, igual que en el ranking de escritorio (buildAllHistFromJugadores): PLAYERS quedó con los números del Mundial 2026.
+  _fifaSepApplyFloor(); _fifaNovApplyFloor(); _fifaMarApplyFloor();
+  const rows=[...PLAYERS].map(p=>{ const t=JUGADORES[p.name]?.total; return {p,s:(t&&t.pj!=null)?{caps:t.pj||0,goals:t.g||0}:effectiveStats(p)}; }).filter(r=>r.s.caps>0)
     .sort((a,b)=> sort==='goals' ? (b.s.goals-a.s.goals||b.s.caps-a.s.caps) : (b.s.caps-a.s.caps||b.s.goals-a.s.goals));
   if(!rows.length) return `<div style="text-align:center;padding:24px 16px;color:rgba(239,243,248,.35);font-size:13px">Sin datos</div>`;
   return rows.map((r,i)=>{
