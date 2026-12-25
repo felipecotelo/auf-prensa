@@ -12633,15 +12633,25 @@ function _resNomCorto(nom){ const t=String(nom).trim().split(/\s+/); if(t.length
 // Alarma de «Partidos de hoy» (Felipe, 16/12/2026: «necesito poder confiar en la app»). Dos veces la fuente se cayó en silencio y la app decía
 // «no hay partidos» con reservados jugando. Una vez por hora se miran los últimos 3 días: si la fuente falla, o no trae NINGÚN partido de los
 // clubes seguidos en 3 días, queda `auf4_res_salud` y sale un recordatorio (`_recExtraDerivados`) en vez de dar por buena la lista vacía.
+// Una falla suelta no avisa (Felipe, 25/12/2026: salió el aviso con la fuente andando): tienen que fallar 3 intentos en ~1 minuto. Con el aviso
+// puesto se vuelve a mirar cada 5 min y se va solo cuando la fuente responde. Si lo que no anda es la conexión del dispositivo, no se anota nada.
 async function _resSaludCheck(qc,nClubs){
+  if(window._resSaludOn) return; window._resSaludOn=true;
   try{
     let s=null; try{ s=JSON.parse(localStorage.getItem('auf4_res_salud')||'null'); }catch(_){}
-    if(s&&s.dia===TODAY&&Date.now()-s.ts<3600000) return;
-    const fechas=[_recSumarDias(TODAY,-2),_recSumarDias(TODAY,-1),TODAY];
-    let falla=false, n=0;
-    try{ const r=await fetch('/api/partidos-reservados?fechas='+fechas.join(',')+qc,{cache:'no-store'}); const d=r.ok?await r.json():null; if(!d||!d.ok) falla=true; else n=(d.partidos||[]).length; }catch(_){ falla=true; }
+    if(s&&s.dia===TODAY&&Date.now()-s.ts<(s.falla?300000:3600000)) return;
+    const antes=!!_resSaludMal(), fechas=[_recSumarDias(TODAY,-2),_recSumarDias(TODAY,-1),TODAY];
+    let falla=true, n=0;
+    for(const espera of [0,20000,40000]){
+      if(espera) await new Promise(ok=>setTimeout(ok,espera));
+      let r; try{ r=await fetch('/api/partidos-reservados?fechas='+fechas.join(',')+qc,{cache:'no-store'}); }catch(_){ if(espera===40000) return; continue; }
+      let d=null; try{ d=r.ok?await r.json():null; }catch(_){}
+      if(d&&d.ok){ falla=false; n=(d.partidos||[]).length; break; }
+    }
     localStorage.setItem('auf4_res_salud',JSON.stringify({dia:TODAY,ts:Date.now(),falla,vacio:!falla&&n===0&&nClubs>=10,nClubs}));
+    if(antes!==!!_resSaludMal()){ window._recCacheTodos=null; _futDockRender(); if(typeof _recDockRender==='function') _recDockRender(); }
   }catch(_){}
+  finally{ window._resSaludOn=false; }
 }
 function _resSaludMal(){ try{ const s=JSON.parse(localStorage.getItem('auf4_res_salud')||'null'); return s&&s.dia===TODAY&&(s.falla||s.vacio)?s:null; }catch(_){ return null; } }
 async function _resPartidosLoad(force){
@@ -12651,13 +12661,15 @@ async function _resPartidosLoad(force){
     if(!force&&cache&&cache.fecha===TODAY&&Date.now()-cache.ts<5*60000&&(cache.partidos||[]).every(x=>x.lid)) return false;
     let ls=null; try{ ls=JSON.parse(localStorage.getItem('auf4_res_partidos')||'null'); }catch(_){}
     if(!force&&!cache&&ls&&ls.fecha===TODAY&&Date.now()-ls.ts<5*60000&&(ls.partidos||[]).every(x=>x.lid)){ window._resPartidos=ls; return true; }
+    if(!force&&Date.now()-(window._resFallaTs||0)<60000) return false; // recién falló: se reintenta al minuto (sin esto pedía sin parar)
     const res=_resReservados(); if(!res.length) return false;
     const clubs=[...new Map(res.map(r=>[r.club,r])).values()].map(r=>r.club+(r.cc?'~'+r.cc:''));
     const qc='&clubs='+encodeURIComponent(clubs.join(';;'));
     _resSaludCheck(qc,clubs.length);
     let d=null; try{ const r=await fetch('/api/partidos-reservados?fechas='+fechas.join(',')+qc,{cache:'no-store'}); if(r.ok) d=await r.json(); }catch(_){}
-    if(!d||!d.ok){ window._resFalla=true; return true; }
-    window._resFalla=false;
+    if(!d||!d.ok){ const nueva=!window._resFalla; window._resFalla=true; window._resFallaTs=Date.now();
+      clearTimeout(window._resFallaT); window._resFallaT=setTimeout(()=>_futDockRender(),61000); return nueva; }
+    window._resFalla=false; window._resFallaTs=0;
     window._resPartidos={fecha:TODAY,ts:Date.now(),partidos:d.partidos||[]};
     try{ localStorage.setItem('auf4_res_partidos',JSON.stringify(window._resPartidos)); }catch(_){}
     return true;

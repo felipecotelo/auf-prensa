@@ -1280,12 +1280,25 @@ app.get('/api/partido-detalle', async (req, res) => {
 // los partidos del día, con país de cada competencia). Los ids de 365 van con prefijo «365_» para no confundirlos con los de FotMob.
 const _365_PAIS = { uruguay:'URU', argentina:'ARG', brazil:'BRA', spain:'ESP', italy:'ITA', portugal:'POR', england:'ENG', mexico:'MEX', usa:'USA', 'united-states':'USA', colombia:'COL', belgium:'BEL', chile:'CHI', 'saudi-arabia':'KSA', france:'FRA', germany:'GER', netherlands:'NED', turkey:'TUR', turkiye:'TUR', japan:'JPN', ecuador:'ECU', paraguay:'PAR', peru:'PER', venezuela:'VEN', china:'CHN', 'united-arab-emirates':'UAE', uae:'UAE', qatar:'QAT', greece:'GRE', switzerland:'SUI', austria:'AUT', russia:'RUS', sweden:'SWE', denmark:'DEN', norway:'NOR', poland:'POL', 'czech-republic':'CZE', czechia:'CZE', croatia:'CRO', serbia:'SRB', scotland:'SCO', 'south-korea':'KOR', india:'IND', 'hong-kong':'HKG', australia:'AUS' };
 const _365DiaCache = {};
+// Un corte de segundos de la fuente no es una caída (aviso falso del 25/12/2026): hasta 3 intentos, con tope de tiempo cada uno.
+async function _365Lista(url) {
+  for (let i = 0; ; i++) {
+    let t;
+    try {
+      const j = JSON.parse(await Promise.race([fetchText(url), new Promise((_, no) => { t = setTimeout(() => no(new Error('365scores no contestó a tiempo')), 8000); })]));
+      if (!Array.isArray(j.games) || !j.games.length) throw new Error('365scores sin partidos');
+      return j;
+    } catch (e) {
+      if (i === 2) throw e;
+      await new Promise(ok => setTimeout(ok, 1500 * (i + 1)));
+    } finally { clearTimeout(t); }
+  }
+}
 async function _365Dia(ymd) {
   const c = _365DiaCache[ymd]; if (c && (Date.now() - c.ts) < 120000) return c.data;
   const dia = `${ymd.slice(6, 8)}/${ymd.slice(4, 6)}/${ymd.slice(0, 4)}`;
-  const j = JSON.parse(await fetchText(`${_365_BASE}/games/allscores/?${_365_QS}&startDate=${dia}&endDate=${dia}&sports=1&showOdds=false`));
   // Un día sin ningún partido en el mundo no existe: lista vacía = fuente bloqueada o caída, nunca «no hay partidos» (16/12/2026).
-  if (!Array.isArray(j.games) || !j.games.length) throw new Error('365scores sin partidos para ' + dia);
+  const j = await _365Lista(`${_365_BASE}/games/allscores/?${_365_QS}&startDate=${dia}&endDate=${dia}&sports=1&showOdds=false`);
   const paises = Object.fromEntries((j.countries || []).map(x => [x.id, x]));
   const comps = Object.fromEntries((j.competitions || []).map(x => [x.id, x]));
   const data = (j.games || []).map(m => {
